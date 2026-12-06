@@ -1,4 +1,5 @@
-# Configuration of Kleisis for the schemas of Kataskeue; generated files remain outside it.
+# Configuration of Kleisis for the schemas of Kataskeue: the contract that it exports and the
+# keyword to which it gives a meaning; generated files remain outside it.
 _schema: kleisis:configuration@1
 
 paths:
@@ -7,3 +8,7 @@ paths:
 
 exports:
   - kataskeue:obsidian-plugins@1
+
+# The keyword that `scripts/write-schema.ts` writes into the schema of the plugin profile.
+keywords:
+  x-executable-constraints: the identifiers of the constraints across the items of an array that JSON Schema does not state and that the parser of Kataskeue enforces, such as unique and ordered plugin identifiers

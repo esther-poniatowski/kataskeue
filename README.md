@@ -207,7 +207,7 @@ Remote releases and retained artifacts enter through a provider. Local builds en
 
 ## Schema registry
 
-The [schema registry](specs/schema-registry.yml) maps each format whose schema Kataskeue ships to that schema file. Kleisis generates the registry from its [configuration](config/kleisis.yml): run `kleisis materialize --root .` after a schema changes, and `kleisis check --root .` to confirm that the registry is current. A repository whose files declare a Kataskeue format names Kataskeue as a dependency in its own configuration of Kleisis, at a pinned commit, so that Ekphrasis validates those files in Obsidian.
+The [schema registry](specs/schema-registry.yml) maps each format whose schema Kataskeue ships to that schema file. Kleisis generates the registry from its [configuration](config/kleisis.yml): run `kleisis materialize --root .` after a schema changes, and `kleisis check --root .` to confirm that the registry is current. The configuration also declares the keyword `x-executable-constraints`, to which Kataskeue gives a meaning, and Kleisis writes that declaration into the registry. A repository whose files declare a Kataskeue format names Kataskeue as a dependency in its own configuration of Kleisis, at a pinned commit, so that Ekphrasis validates those files in Obsidian.
 
 ## Documentation
 

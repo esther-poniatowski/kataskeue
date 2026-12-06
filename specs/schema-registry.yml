@@ -6,3 +6,5 @@ exports:
   - "kataskeue:obsidian-plugins@1"
 resources:
   "https://github.com/esther-poniatowski/kataskeue/schemas/obsidian-plugins.schema.json": "schemas/obsidian-plugins.schema.json"
+keywords:
+  "x-executable-constraints": "the identifiers of the constraints across the items of an array that JSON Schema does not state and that the parser of Kataskeue enforces, such as unique and ordered plugin identifiers"
