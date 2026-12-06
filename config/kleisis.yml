@@ -1,0 +1,9 @@
+# Configuration of Kleisis for the schemas of Kataskeue; generated files remain outside it.
+_schema: kleisis:configuration@1
+
+paths:
+  owned_schemas: schemas
+  registry: specs/schema-registry.yml
+
+exports:
+  - kataskeue:obsidian-plugins@1
