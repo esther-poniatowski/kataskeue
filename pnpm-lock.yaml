@@ -169,6 +169,9 @@ importers:
       '@elenchos/profile':
         specifier: https://github.com/esther-poniatowski/elenchos/releases/download/v0.1.0/elenchos-profile-0.1.0.tgz
         version: https://github.com/esther-poniatowski/elenchos/releases/download/v0.1.0/elenchos-profile-0.1.0.tgz
+      '@hodegos/discovery':
+        specifier: https://github.com/esther-poniatowski/hodegos/releases/download/v0.1.0/hodegos-discovery-0.1.0.tgz
+        version: https://github.com/esther-poniatowski/hodegos/releases/download/v0.1.0/hodegos-discovery-0.1.0.tgz
       obsidian-launcher:
         specifier: 3.5.0-beta.0
         version: 3.5.0-beta.0
@@ -366,6 +369,11 @@ packages:
     engines: {node: '>=18'}
     cpu: [x64]
     os: [win32]
+
+  '@hodegos/discovery@https://github.com/esther-poniatowski/hodegos/releases/download/v0.1.0/hodegos-discovery-0.1.0.tgz':
+    resolution: {integrity: sha512-swxjavHUHXVRlKiuHb14KltZZdpMkzE5x/+VUSjBdrnZDk/YI25gfB0s85E46ASuWfWdapQVfN7CJiBd3QBUfg==, tarball: https://github.com/esther-poniatowski/hodegos/releases/download/v0.1.0/hodegos-discovery-0.1.0.tgz}
+    version: 0.1.0
+    engines: {node: '>=22'}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -1023,6 +1031,8 @@ snapshots:
 
   '@esbuild/win32-x64@0.27.7':
     optional: true
+
+  '@hodegos/discovery@https://github.com/esther-poniatowski/hodegos/releases/download/v0.1.0/hodegos-discovery-0.1.0.tgz': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:

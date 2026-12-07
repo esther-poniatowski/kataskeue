@@ -35,6 +35,7 @@
   },
   "dependencies": {
     "@elenchos/profile": "https://github.com/esther-poniatowski/elenchos/releases/download/v0.1.0/elenchos-profile-0.1.0.tgz",
+    "@hodegos/discovery": "https://github.com/esther-poniatowski/hodegos/releases/download/v0.1.0/hodegos-discovery-0.1.0.tgz",
     "obsidian-launcher": "3.5.0-beta.0",
     "yaml": "2.8.1",
     "zod": "4.6.7"
