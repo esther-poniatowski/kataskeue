@@ -1,10 +1,13 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 
-import * as z from "zod";
+import {
+  ConfigurationError,
+  configurationIssues,
+  projectConfiguration,
+} from "@ekphrasis/configuration";
 
 import type { PluginRecord } from "../../domain/profile.js";
-import { requireFileFormat } from "../../domain/fileFormat.js";
 import { ProfileError } from "../../errors.js";
 import type {
   SettingsAdapter,
@@ -12,43 +15,12 @@ import type {
 } from "../../ports.js";
 import { parseSettingsSource } from "./parseSettingsSource.js";
 
-const rootRelativePathSchema = z
-  .string()
-  .min(1)
-  .regex(
-    /^(?!\/)(?![A-Za-z]:)(?!.*:\/\/)(?!.*(?:^|\/)\.\.(?:\/|$))(?!.*\\).+$/,
-  );
-const literalRootPathSchema = rootRelativePathSchema.refine(
-  (path) => !/[*?{}[\]]/.test(path),
-  "must name a literal root-relative path",
-);
-
-const pathRuleSchema = z
-  .object({
-    pattern: rootRelativePathSchema,
-    schema: literalRootPathSchema,
-  })
-  .strict();
-
-/** Identifier that the source file declares in `_schema`. */
-const SOURCE_FORMAT = "ekphrasis:configuration@1";
-
-const sourceSchema = z
-  .object({
-    _schema: z.literal(SOURCE_FORMAT),
-    schema_registry: literalRootPathSchema,
-    path_rules: z.array(pathRuleSchema),
-    excluded_paths: z.array(rootRelativePathSchema).optional(),
-    commit_delay: z.number().int().nonnegative(),
-  })
-  .strict();
-
 /**
- * Projects the configuration file of Ekphrasis into native plugin keys.
+ * Delivers the configuration file of Ekphrasis as the native settings of the plugin.
  *
- * The file `ekphrasis.yml` writes its paths relative to the root of the repository, whereas
- * the plugin resolves the native paths inside the vault; the adapter rewrites each path from
- * the one folder to the other.
+ * Ekphrasis owns the format of the file, its check and its projection onto the settings keys, and
+ * publishes them in `@ekphrasis/configuration`. The adapter reads the file, has the package check
+ * and project it, and writes the result unchanged.
  */
 export class EkphrasisSettingsAdapter implements SettingsAdapter {
   readonly toolSettingsFile = "ekphrasis.yml";
@@ -62,59 +34,48 @@ export class EkphrasisSettingsAdapter implements SettingsAdapter {
     destination: string,
     context: SettingsProjectionContext,
   ): Promise<void> {
-    const content = parseSettingsSource(
-      await readFile(source, "utf8"),
-      "Ekphrasis configuration file",
-    );
-    requireFileFormat(
-      content,
-      SOURCE_FORMAT,
-      `Ekphrasis configuration file ${source}`,
-    );
-    const parsed = sourceSchema.safeParse(content);
-    if (!parsed.success) {
+    const label = `Ekphrasis configuration file ${source}`;
+    const content = parseSettingsSource(await readFile(source, "utf8"), label);
+    const issues = configurationIssues(content);
+    if (issues.length > 0) {
       throw new ProfileError(
-        `invalid Ekphrasis configuration file: ${parsed.error.issues
-          .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
+        `invalid ${label}: ${issues
+          .map((issue) => `${issue.pointer || "/"}: ${issue.message}`)
           .join("; ")}`,
       );
     }
-    const toVault = vaultPathFromRoot(context);
-    const settings = {
-      schemaRegistry: toVault(parsed.data.schema_registry),
-      pathRules: parsed.data.path_rules.map((rule) => ({
-        pattern: toVault(rule.pattern),
-        schema: toVault(rule.schema),
-      })),
-      ...(parsed.data.excluded_paths === undefined
-        ? {}
-        : { excludedPaths: parsed.data.excluded_paths.map(toVault) }),
-      commitDelay: parsed.data.commit_delay,
-    };
+    let settings: Record<string, unknown>;
+    try {
+      settings = projectConfiguration(
+        content as Record<string, unknown>,
+        rootInVault(context),
+      );
+    } catch (error) {
+      if (error instanceof ConfigurationError) {
+        throw new ProfileError(
+          `cannot project ${label} into the vault ${resolve(context.consumerRoot)}: ${error.message}`,
+        );
+      }
+      throw error;
+    }
     await writeFile(destination, `${JSON.stringify(settings, null, 2)}\n`);
   }
 }
 
 /**
- * Return the rewriting of a root-relative path into a vault-relative path.
+ * Return the folder of the root in the vault, written with `/` and empty for the vault itself.
  *
- * The root must be the vault or one of its folders: a pattern relative to a root outside the
- * vault has no equivalent inside the vault.
+ * The projection of Ekphrasis rejects a root outside the vault. A root on another volume than the
+ * vault has no relative path at all, so it is rejected here.
  */
-function vaultPathFromRoot(
-  context: SettingsProjectionContext,
-): (path: string) => string {
+function rootInVault(context: SettingsProjectionContext): string {
   const vault = resolve(context.consumerRoot);
   const root = resolve(context.root);
   const offset = relative(vault, root);
-  if (offset === "") {
-    return (path) => path;
-  }
-  if (offset === ".." || offset.startsWith(`..${sep}`) || isAbsolute(offset)) {
+  if (isAbsolute(offset)) {
     throw new ProfileError(
-      `the root ${root} lies outside the vault ${vault}; the paths of ekphrasis.yml must resolve inside the vault`,
+      `the root ${root} and the vault ${vault} lie on different volumes`,
     );
   }
-  const prefix = offset.split(sep).join("/");
-  return (path) => `${prefix}/${path}`;
+  return offset.split(sep).join("/");
 }

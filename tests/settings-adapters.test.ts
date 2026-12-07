@@ -4,40 +4,126 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
+import {
+  CONFIGURATION_FORMAT,
+  SETTINGS_KEYS,
+  projectConfiguration,
+} from "@ekphrasis/configuration";
+
 import { ProfileError } from "../src/errors.js";
 import { EkphrasisSettingsAdapter } from "../src/infrastructure/settings/ekphrasisSettingsAdapter.js";
 import { FullCalendarRemasteredSettingsAdapter } from "../src/infrastructure/settings/fullCalendarRemasteredSettingsAdapter.js";
 import { SieveSettingsAdapter } from "../src/infrastructure/settings/sieveSettingsAdapter.js";
 
-test("projects the complete Ekphrasis native settings", async () => {
-  const root = await mkdtemp(join(tmpdir(), "ekphrasis-settings-"));
+/** Write a configuration of Ekphrasis below `root`, declaring the format that the package names. */
+async function writeEkphrasisConfiguration(
+  root: string,
+  fields: Record<string, unknown>,
+): Promise<{
+  readonly source: string;
+  readonly document: Record<string, unknown>;
+}> {
   const source = join(root, "ekphrasis.yml");
+  const document = { _schema: CONFIGURATION_FORMAT, ...fields };
+  await writeFile(source, JSON.stringify(document));
+  return { source, document };
+}
+
+test("passes on every setting that Ekphrasis projects", async () => {
+  const root = await mkdtemp(join(tmpdir(), "ekphrasis-settings-"));
   const destination = join(root, "data.json");
-  await writeFile(
-    source,
-    [
-      "_schema: ekphrasis:configuration@1",
-      "schema_registry: specs/schema-registry.yml",
-      "path_rules:",
-      "  - pattern: projects/**/project.yml",
-      "    schema: utils/schemas/project.schema.yaml",
-      "commit_delay: 1000",
-      "",
-    ].join("\n"),
-  );
-  await new EkphrasisSettingsAdapter().project(source, destination, {
-    consumerRoot: root,
-    root,
-  });
-  assert.deepEqual(JSON.parse(await readFile(destination, "utf8")), {
-    schemaRegistry: "specs/schema-registry.yml",
-    pathRules: [
+  const { source, document } = await writeEkphrasisConfiguration(root, {
+    schema_registry: "specs/schema-registry.yml",
+    anagraphe_configuration: "anagraphe.yml",
+    path_rules: [
       {
         pattern: "projects/**/project.yml",
         schema: "utils/schemas/project.schema.yaml",
       },
     ],
-    commitDelay: 1000,
+    commit_delay: 1000,
+  });
+  await new EkphrasisSettingsAdapter().project(source, destination, {
+    consumerRoot: root,
+    root,
+  });
+  const native = JSON.parse(await readFile(destination, "utf8")) as Record<
+    string,
+    unknown
+  >;
+  assert.deepEqual(native, projectConfiguration(document, ""));
+  const anagraphe = SETTINGS_KEYS["anagraphe_configuration"];
+  assert.ok(anagraphe !== undefined);
+  assert.equal(native[anagraphe], "anagraphe.yml");
+});
+
+test("passes on the Ekphrasis paths rewritten into the vault", async () => {
+  const vault = await mkdtemp(join(tmpdir(), "ekphrasis-vault-"));
+  const root = join(vault, "projects", "sample");
+  await mkdir(root, { recursive: true });
+  const destination = join(vault, "data.json");
+  const { source, document } = await writeEkphrasisConfiguration(root, {
+    schema_registry: "specs/schema-registry.yml",
+    path_rules: [
+      {
+        pattern: "**/{glossary,*.glossary}.yml",
+        schema: "specs/schemas/glossary.schema.yaml",
+      },
+    ],
+    excluded_paths: ["templates/**"],
+    commit_delay: 250,
+  });
+  const adapter = new EkphrasisSettingsAdapter();
+  await adapter.project(source, destination, { consumerRoot: vault, root });
+  assert.deepEqual(
+    JSON.parse(await readFile(destination, "utf8")),
+    projectConfiguration(document, "projects/sample"),
+  );
+  await assert.rejects(
+    adapter.project(source, destination, { consumerRoot: root, root: vault }),
+    (error: Error) => {
+      assert.ok(error instanceof ProfileError);
+      assert.ok(error.message.includes(source));
+      return true;
+    },
+  );
+});
+
+test("refuses an Ekphrasis configuration that its package rejects", async () => {
+  const root = await mkdtemp(join(tmpdir(), "invalid-settings-"));
+  const destination = join(root, "data.json");
+  const adapter = new EkphrasisSettingsAdapter();
+  const context = { consumerRoot: root, root };
+
+  const malformed = join(root, "malformed.yml");
+  await writeFile(malformed, "field: [\n");
+  await assert.rejects(adapter.project(malformed, destination, context), {
+    name: "ProfileError",
+    message: new RegExp(`${malformed}.*not valid YAML`),
+  });
+
+  for (const [fields, cause] of [
+    [{ commit_delay: 0 }, /\/commit_delay: must be >= 250/],
+    [{ schema_registry: "../outside.yml" }, /\/schema_registry: /],
+    [{ commit_dely: 1000 }, /additional properties/],
+  ] as const) {
+    const { source } = await writeEkphrasisConfiguration(root, fields);
+    await assert.rejects(
+      adapter.project(source, destination, context),
+      (error: Error) => {
+        assert.ok(error instanceof ProfileError);
+        assert.ok(error.message.includes(source));
+        assert.match(error.message, cause);
+        return true;
+      },
+    );
+  }
+
+  const unbound = join(root, "unbound.yml");
+  await writeFile(unbound, "commit_delay: 1000\n");
+  await assert.rejects(adapter.project(unbound, destination, context), {
+    name: "ProfileError",
+    message: /required property '_schema'/,
   });
 });
 
@@ -143,78 +229,6 @@ test("rejects a settings adapter assigned to an incompatible plugin bundle", () 
       bundle: { kind: "release", tag: "0.13.8" },
     }),
     false,
-  );
-});
-
-test("writes the root-relative Ekphrasis paths as vault paths", async () => {
-  const vault = await mkdtemp(join(tmpdir(), "ekphrasis-vault-"));
-  const root = join(vault, "projects", "sample");
-  await mkdir(root, { recursive: true });
-  const source = join(root, "ekphrasis.yml");
-  const destination = join(vault, "data.json");
-  await writeFile(
-    source,
-    [
-      "_schema: ekphrasis:configuration@1",
-      "schema_registry: specs/schema-registry.yml",
-      "path_rules:",
-      '  - pattern: "**/{glossary,*.glossary}.yml"',
-      "    schema: specs/schemas/glossary.schema.yaml",
-      "excluded_paths:",
-      '  - "templates/**"',
-      "commit_delay: 0",
-      "",
-    ].join("\n"),
-  );
-  const adapter = new EkphrasisSettingsAdapter();
-  await adapter.project(source, destination, { consumerRoot: vault, root });
-  assert.deepEqual(JSON.parse(await readFile(destination, "utf8")), {
-    schemaRegistry: "projects/sample/specs/schema-registry.yml",
-    pathRules: [
-      {
-        pattern: "projects/sample/**/{glossary,*.glossary}.yml",
-        schema: "projects/sample/specs/schemas/glossary.schema.yaml",
-      },
-    ],
-    excludedPaths: ["projects/sample/templates/**"],
-    commitDelay: 0,
-  });
-  await assert.rejects(
-    adapter.project(source, destination, { consumerRoot: root, root: vault }),
-    /lies outside the vault/,
-  );
-});
-
-test("rejects malformed adapter sources and nonportable Ekphrasis paths", async () => {
-  const root = await mkdtemp(join(tmpdir(), "invalid-settings-"));
-  const destination = join(root, "data.json");
-  const malformed = join(root, "malformed.yml");
-  await writeFile(malformed, "field: [\n");
-  await assert.rejects(
-    new EkphrasisSettingsAdapter().project(malformed, destination, {
-      consumerRoot: root,
-      root,
-    }),
-    ProfileError,
-  );
-
-  const escaping = join(root, "escaping.yml");
-  await writeFile(
-    escaping,
-    [
-      "_schema: ekphrasis:configuration@1",
-      "schema_registry: ../outside.yml",
-      "path_rules: []",
-      "commit_delay: 1000",
-      "",
-    ].join("\n"),
-  );
-  await assert.rejects(
-    new EkphrasisSettingsAdapter().project(escaping, destination, {
-      consumerRoot: root,
-      root,
-    }),
-    ProfileError,
   );
 });
 

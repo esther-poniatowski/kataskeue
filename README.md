@@ -89,11 +89,11 @@ The command-line interface supplies three settings adapters:
 
 | Adapter                           | Source                                          | Source contract                                                     |
 | --------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------- |
-| `ekphrasis@1`                     | `config/tools/ekphrasis.yml` or `ekphrasis.yml` | portable schema-registry path, path rules and commit delay          |
+| `ekphrasis@1`                     | `config/tools/ekphrasis.yml` or `ekphrasis.yml` | `ekphrasis:configuration@1`, checked and projected by Ekphrasis     |
 | `full-calendar-remastered@0.13.7` | `settings.source`                               | Tasks calendar, Tasks integration and portable interface choices    |
 | `sieve@1.0.2`                     | `settings.source`                               | project inventory structure and selected stable project identifiers |
 
-The [settings-adapter guide](docs/settings-adapters.md) defines the required keys and admitted values of these source files.
+The [settings-adapter guide](docs/settings-adapters.md) defines the required keys and admitted values of the sources of Full Calendar and Sieve, and names the owner that defines the configuration of Ekphrasis.
 
 ## Commands
 

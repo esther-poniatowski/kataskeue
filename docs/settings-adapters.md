@@ -15,20 +15,9 @@ During `check`, each adapter regenerates its expected native file. Therefore, th
 
 ## Ekphrasis
 
-The adapter identifier `ekphrasis@1` reads the configuration file of Ekphrasis, `config/tools/ekphrasis.yml` or `ekphrasis.yml` at the root. It accepts the source below:
+The adapter identifier `ekphrasis@1` reads the configuration file of Ekphrasis, `config/tools/ekphrasis.yml` or `ekphrasis.yml` at the root. Ekphrasis owns the format of that file, its check and its projection onto the settings keys of the plugin, and publishes them in the package `@ekphrasis/configuration`. The [configuration page of Ekphrasis](https://github.com/esther-poniatowski/ekphrasis/blob/main/docs/features/configuration.md) states the keys of the file and the setting of each key.
 
-```yaml
-_schema: ekphrasis:configuration@1
-schema_registry: specs/schema-registry.yml
-path_rules:
-  - pattern: projects/**/project.yml
-    schema: utils/schemas/project.schema.yaml
-excluded_paths:
-  - templates/**
-commit_delay: 1000
-```
-
-The registry path, each rule path and each excluded path are relative to the root, wherever the file lies. Absolute paths, parent traversal and backslashes are invalid. The key `excluded_paths` is optional; it lists the glob patterns of the files that Ekphrasis binds to no schema, such as note skeletons. The commit delay is a nonnegative integer measured in milliseconds. The adapter writes the native keys `schemaRegistry`, `pathRules` and `commitDelay`, and `excludedPaths` when the source lists excluded paths. The plugin resolves these native paths inside the vault, so the adapter prefixes each path with the folder of the root inside the vault. A root outside the vault is an error.
+The adapter has the package check the file. When the file breaks a rule of the format, the command stops with an error that names the file, and the node and the rule of each failure. The adapter then writes the settings that the package projects, without adding, removing or renaming a key. The package rewrites each path of the file into the vault, from the folder of the root inside the vault, and rejects a root outside the vault.
 
 ## Full Calendar Remastered
 

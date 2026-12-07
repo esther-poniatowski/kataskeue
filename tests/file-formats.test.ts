@@ -13,7 +13,6 @@ import {
   replaceManagedState,
 } from "../src/application/transaction.js";
 import { parseProfile } from "../src/domain/profile.js";
-import { EkphrasisSettingsAdapter } from "../src/infrastructure/settings/ekphrasisSettingsAdapter.js";
 import { FullCalendarRemasteredSettingsAdapter } from "../src/infrastructure/settings/fullCalendarRemasteredSettingsAdapter.js";
 import { SieveSettingsAdapter } from "../src/infrastructure/settings/sieveSettingsAdapter.js";
 import type { SettingsAdapter } from "../src/ports.js";
@@ -67,16 +66,6 @@ async function recoverJournal(file: Body): Promise<unknown> {
 }
 
 const adapterFormats = [
-  {
-    name: "Ekphrasis configuration file",
-    identifier: "ekphrasis:configuration@1",
-    adapter: new EkphrasisSettingsAdapter(),
-    body: {
-      schema_registry: "specs/schema-registry.yml",
-      path_rules: [],
-      commit_delay: 1000,
-    },
-  },
   {
     name: "Full Calendar configuration file",
     identifier: "full-calendar:configuration@1",

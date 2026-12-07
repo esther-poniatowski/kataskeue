@@ -17,3 +17,4 @@ These tasks prepare the tool for its first vault.
 - [x] Generate and qualify the first consumer profile.
 - [x] Check each findings log with `@elenchos/profile`, and keep no rule of the findings profile.
 - [x] Resolve the root through `@hodegos/discovery`, which also takes the nearest folder, from the current folder upward, that holds `kataskeue.yml`.
+- [x] Check and project the configuration of Ekphrasis through `@ekphrasis/configuration`, and keep no definition of its format.
