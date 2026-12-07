@@ -15,3 +15,4 @@ These tasks prepare the tool for its first vault.
 - [x] Add complete local settings sources and derive Sieve rules from stable project identifiers.
 - [x] Qualify the public-release route against an isolated Obsidian runtime.
 - [x] Generate and qualify the first consumer profile.
+- [x] Check each findings log with `@elenchos/profile`, and keep no rule of the findings profile.

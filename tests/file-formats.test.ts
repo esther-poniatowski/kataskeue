@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
 
+import { violations } from "@elenchos/profile";
+
 import { parseInstallationReceipt } from "../src/application/receipt.js";
 import {
   recoverIncompleteTransaction,
@@ -291,6 +293,7 @@ test("exits with status 2 on a receipt in the old format, in both outputs", asyn
       invocations: Array<{ executionSuccessful: boolean }>;
     }>;
   };
+  assert.deepEqual(violations(log), []);
   assert.equal(log.runs[0]?.invocations[0]?.executionSuccessful, false);
   await access(join(vault, ".obsidian", "plugin-installation.json"));
 });

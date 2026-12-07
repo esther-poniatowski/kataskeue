@@ -79,5 +79,5 @@ The second strategy would win if a consumer needed to tolerate one drift while c
 ## Consequences
 
 - A new comparison of the check takes a new step and, when no rule fits it, a new rule in `src/application/checkSteps.ts`. Renaming a rule changes the identity of its results, so it requires a rename map in the gate.
-- The tests of `tests/materializer.test.ts` check the located step for three rules of the receipt, `plugin/files`, `plugin/undeclared-files` and `plugin/mutable-json`. The tests of `tests/sarif-log.test.ts` check the log for each outcome, and the encoding of paths.
+- The tests of `tests/materializer.test.ts` check the located step for three rules of the receipt, `plugin/files`, `plugin/undeclared-files` and `plugin/mutable-json`. The tests of `tests/sarif-log.test.ts` check the log of each outcome with the function `violations` of `@elenchos/profile`, which implements the findings profile. They also check the content of each result: its rule, its message, its artifact URI, its resource and its locus. The command-line tests check each log that they read with `violations`.
 - Every drift ends an incomplete run, so the gate reports it twice: through the result, and through `check/incomplete`.

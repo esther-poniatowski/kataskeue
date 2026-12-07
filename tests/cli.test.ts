@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
 
+import { violations } from "@elenchos/profile";
+
 const entry = resolve("src/cli.ts");
 const loader = import.meta.resolve("tsx");
 const emptyRecord = [
@@ -94,6 +96,7 @@ test("writes a findings log at -o and exits with status 1 on a drift", async () 
   const log = JSON.parse(
     await readFile(join(vault, "build", "k.sarif"), "utf8"),
   ) as { runs: Array<{ results: unknown[] }> };
+  assert.deepEqual(violations(log), []);
   assert.equal(log.runs[0]?.results.length, 1);
 });
 
