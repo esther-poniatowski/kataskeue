@@ -16,3 +16,4 @@ These tasks prepare the tool for its first vault.
 - [x] Qualify the public-release route against an isolated Obsidian runtime.
 - [x] Generate and qualify the first consumer profile.
 - [x] Check each findings log with `@elenchos/profile`, and keep no rule of the findings profile.
+- [x] **Breaking**: Find the root and the canonical record through `@hodegos/discovery`. The record is `kataskeue.yml` in an accepted place of the root, and `obsidian-plugins.yml` at the root is found only when `--record` names it.

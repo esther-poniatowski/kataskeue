@@ -4,7 +4,7 @@ Kataskeue reads one canonical profile. The materializer makes the community-plug
 
 ## Overview
 
-The canonical file `obsidian-plugins.yml` selects exact plugin bundles, enabled identifiers, and settings policies. First, `apply` prepares a complete candidate. The command verifies every canonical bundle before changing the vault. A local override remains noncanonical, so `apply` records its bytes and Git state instead. Subsequently, `check` compares the current state with the profile. The same command checks the receipt written by `apply`.
+The canonical record `kataskeue.yml` selects exact plugin bundles, enabled identifiers, and settings policies. First, `apply` prepares a complete candidate. The command verifies every canonical bundle before changing the vault. A local override remains noncanonical, so `apply` records its bytes and Git state instead. Subsequently, `check` compares the current state with the profile. The same command checks the receipt written by `apply`.
 
 The contract covers community plugins. All other Obsidian resources remain outside the contract. The [materializer boundary](docs/adr/materializer-boundary.md) defines this scope.
 
@@ -109,15 +109,26 @@ The `check` command compares the current native state with the canonical profile
 kataskeue check
 ```
 
-Both commands work on the root of a consumer repository. The root is the first of three answers:
+Both commands work on the root of a consumer repository and read the canonical record of that repository. [Hodegos](https://github.com/esther-poniatowski/hodegos) finds both. The root is the first of these answers:
 
 1. the option `-r`, `--root PATH`;
 2. the environment variable `KATASKEUE_ROOT`;
-3. the current folder.
+3. the nearest folder, from the current folder upward, that holds `kataskeue.yml` in an accepted place;
+4. the current folder.
 
-Kataskeue has no configuration file of its own, so it searches no ancestor folder. The canonical record is `obsidian-plugins.yml` at the root, and the vault is the root, unless the options `--record PATH` and `--vault PATH` name others. A path given on the command line is relative to the current folder. A path written in the record or in a local record is relative to the root.
+The canonical record is the configuration file of Kataskeue, `kataskeue.yml`. Hodegos accepts these places for it:
 
-`apply` regenerates the managed plugin state of the vault, `.obsidian/plugins/` and `community-plugins.json`, from the record, so it overwrites that state without `--force`. The option `-v`, `--version` prints the version of the tool. The exit status is 0 on success and 1 when `check` finds a drift or a command fails. It is 2 on a usage error or an invalid input: an unknown option, a missing or invalid record, an unusable settings source, or an unusable [state folder](#state-folder). It is 3 when the lock of the vault is held, by a running command or by one that an interruption left behind.
+- the root;
+- the folder `.config/` of the root;
+- the folder `config/` of the root.
+
+The option `--record PATH` names a record kept in another place. A command stops with status 2 when no accepted place holds the record, or when two places hold one. The vault is the root, unless the option `--vault PATH` names another folder. A path given on the command line is relative to the current folder. A path written in the record or in a local record is relative to the root, wherever the record lies.
+
+Commits before the discovery through Hodegos read the record only from `obsidian-plugins.yml` at the root, and never searched a parent folder. A repository that keeps that file renames it to `kataskeue.yml` in an accepted place, or names it with `--record obsidian-plugins.yml`.
+
+The search of the root stops at the nearest folder that holds `kataskeue.yml` in an accepted place, even when `--record` names the record. Therefore, a repository nested in such a folder, whose record lies in no accepted place, names its own root with `--root`.
+
+`apply` regenerates the managed plugin state of the vault, `.obsidian/plugins/` and `community-plugins.json`, from the record, so it overwrites that state without `--force`. The option `-v`, `--version` prints the version of the tool. The exit status is 0 on success and 1 when `check` finds a drift or a command fails. It is 2 on a usage error or an invalid input: an unknown option, a missing record, a record present in two accepted places, an invalid record, an unusable settings source, or an unusable [state folder](#state-folder). It is 3 when the lock of the vault is held, by a running command or by one that an interruption left behind.
 
 An untracked override file may select a local build. The selected plugin must also occur in the profile.
 

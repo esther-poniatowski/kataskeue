@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, readdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 
 import { violations } from "@elenchos/profile";
@@ -44,10 +44,11 @@ function run(
   };
 }
 
-/** Return a vault holding the record but no installation receipt. */
-async function vaultWithRecord(): Promise<string> {
+/** Return a vault holding the record at `place` but no installation receipt. */
+async function vaultWithRecord(place = "kataskeue.yml"): Promise<string> {
   const vault = await mkdtemp(join(tmpdir(), "kataskeue-cli-"));
-  await writeFile(join(vault, "obsidian-plugins.yml"), emptyRecord);
+  await mkdir(dirname(join(vault, place)), { recursive: true });
+  await writeFile(join(vault, place), emptyRecord);
   return vault;
 }
 
@@ -75,7 +76,69 @@ test("reads the record at the root found in the current folder", async () => {
   const empty = await mkdtemp(join(tmpdir(), "kataskeue-cli-"));
   const missing = run(["check"], { cwd: empty });
   assert.equal(missing.status, 2);
-  assert.ok(missing.stderr.includes(join(empty, "obsidian-plugins.yml")));
+  assert.match(
+    missing.stderr,
+    /canonical record is missing: no kataskeue\.yml/,
+  );
+});
+
+for (const place of [
+  "kataskeue.yml",
+  ".config/kataskeue.yml",
+  "config/kataskeue.yml",
+]) {
+  test(`finds the record at ${place} from a folder below the root`, async () => {
+    const vault = await vaultWithRecord(place);
+    await mkdir(join(vault, "notes"));
+    const result = run(["check"], { cwd: join(vault, "notes") });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /receipt/);
+  });
+}
+
+test("finds no record outside the accepted places", async () => {
+  for (const place of ["obsidian-plugins.yml", "settings/kataskeue.yml"]) {
+    const vault = await vaultWithRecord(place);
+    const result = run(["check"], { cwd: vault });
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /canonical record is missing/);
+    const named = run(["check", "--record", place], { cwd: vault });
+    assert.equal(named.status, 1);
+    assert.match(named.stderr, /receipt/);
+  }
+});
+
+test("takes the nearest folder with a record as root, even under --record", async () => {
+  const outer = await vaultWithRecord();
+  const inner = join(outer, "inner");
+  await mkdir(inner);
+  await writeFile(join(inner, "plugins.yml"), emptyRecord);
+  assert.equal(
+    run(["check", "--record", "plugins.yml"], { cwd: inner }).status,
+    1,
+  );
+  assert.ok((await readdir(outer)).includes(".kataskeue"));
+  assert.ok(!(await readdir(inner)).includes(".kataskeue"));
+  const own = run(["check", "--record", "plugins.yml", "--root", "."], {
+    cwd: inner,
+  });
+  assert.equal(own.status, 1);
+  assert.ok((await readdir(inner)).includes(".kataskeue"));
+});
+
+test("exits with status 2 when two places hold a record", async () => {
+  const vault = await vaultWithRecord("config/kataskeue.yml");
+  await writeFile(join(vault, "kataskeue.yml"), emptyRecord);
+  const result = run(["check"], { cwd: vault });
+  assert.equal(result.status, 2);
+  assert.ok(result.stderr.includes(join("config", "kataskeue.yml")));
+});
+
+test("exits with status 2 when --record names an absent file", async () => {
+  const vault = await vaultWithRecord();
+  const result = run(["check", "--record", "absent.yml"], { cwd: vault });
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /absent\.yml/);
 });
 
 test("takes the root from --root before KATASKEUE_ROOT", async () => {

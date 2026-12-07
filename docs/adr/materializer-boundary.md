@@ -19,7 +19,7 @@ The materializer delegates to `obsidian-launcher`. The launcher downloads public
 - the recovery record preserves enough state to reverse an interrupted change;
 - receipts record installed state for subsequent checks.
 
-Consumer repositories own `obsidian-plugins.yml` and their portable settings. The package contains no consumer paths, plugin selections, or repository vocabulary.
+Consumer repositories own the canonical record `kataskeue.yml` and their portable settings. The package contains no consumer paths, plugin selections, or repository vocabulary.
 
 The package exposes the direct commands `apply` and `check`. The package provides no umbrella command for other repository tools.
 

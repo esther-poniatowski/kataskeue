@@ -2,9 +2,11 @@
 
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { dirname, join, resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
+import { discover, DiscoveryError, type Tool } from "@hodegos/discovery";
+import { nodeFileSystem } from "@hodegos/discovery/node";
 import ObsidianLauncher from "obsidian-launcher";
 import { parse as parseYaml } from "yaml";
 
@@ -34,8 +36,11 @@ import { pathWithin, sarifLog } from "./infrastructure/sarifLog.js";
 const USAGE =
   "usage: kataskeue <apply|check> [-r ROOT] [--vault PATH] [--state-dir PATH] [--record PATH] [--local-override PATH] [--local-settings PATH] [--delivery] [--format text|sarif] [-o PATH]\n       kataskeue -v|--version";
 
-/** Name of the canonical record at the root, read when `--record` is absent. */
-const RECORD_FILE = "obsidian-plugins.yml";
+/**
+ * Convention of Kataskeue, declared to Hodegos: the canonical record is the configuration file
+ * `kataskeue.yml`, and the variable `KATASKEUE_ROOT` names the root.
+ */
+const TOOL: Tool = { name: "kataskeue", extensions: ["yml"] };
 
 /** A wrong invocation or an unusable input file: exit status 2. */
 class UsageError extends Error {
@@ -66,7 +71,7 @@ interface InputPaths {
   readonly delivery: boolean;
 }
 
-/** Read one input file named on the command line or found at the root. */
+/** Read one input file named on the command line or found by the discovery. */
 async function readInputFile(path: string, label: string): Promise<unknown> {
   let contents: string;
   try {
@@ -117,15 +122,53 @@ function packageVersion(): string {
   return manifest.version;
 }
 
+/** Options of the command line that name the inputs of a command. */
+interface InputOptions {
+  readonly root?: string | undefined;
+  readonly vault?: string | undefined;
+  readonly "state-dir"?: string | undefined;
+  readonly record?: string | undefined;
+  readonly "local-override"?: string | undefined;
+  readonly "local-settings"?: string | undefined;
+  readonly delivery: boolean;
+}
+
 /**
- * Resolve the root of the consumer repository.
+ * Resolve the root of the consumer repository and the canonical record through Hodegos.
  *
- * The option `--root` comes first, then the variable `KATASKEUE_ROOT`, then the current
- * folder. Kataskeue has no configuration file of its own, so it searches no ancestor.
+ * Hodegos takes the root from `--root`, then from the variable `KATASKEUE_ROOT`, then from the
+ * nearest folder that holds a record in an accepted place, then from the current folder. The
+ * record is the file named by `--record`, else the single accepted place of the root that holds
+ * one. A command stops with status 2 when no place holds a record.
  */
-function resolveRoot(option: string | undefined): string {
-  const variable = process.env.KATASKEUE_ROOT;
-  return resolve(option ?? (variable === "" ? undefined : variable) ?? ".");
+async function locateInputs(options: InputOptions): Promise<InputPaths> {
+  const found = await discover(
+    TOOL,
+    {
+      cwd: process.cwd(),
+      root: options.root ?? null,
+      config: options.record ?? null,
+      environ: process.env,
+    },
+    nodeFileSystem,
+  );
+  if (found.configuration === null) {
+    throw new UsageError(
+      `the canonical record is missing: no ${TOOL.name}.${TOOL.extensions[0]} in an accepted place of ${found.root}; name another file with --record`,
+    );
+  }
+  return {
+    root: found.root,
+    vault: resolve(options.vault ?? found.root),
+    stateDir:
+      options["state-dir"] === undefined
+        ? undefined
+        : resolve(options["state-dir"]),
+    record: found.configuration,
+    localOverride: options["local-override"],
+    localSettings: options["local-settings"],
+    delivery: options.delivery,
+  };
 }
 
 function parseCommand(argv: readonly string[]) {
@@ -173,26 +216,17 @@ async function main(argv: readonly string[]): Promise<void> {
   if (values.format === "text" && values.output !== undefined) {
     throw new UsageError("the --output option requires --format sarif");
   }
-  const root = resolveRoot(values.root);
-  const paths: InputPaths = {
-    root,
-    vault: resolve(values.vault ?? root),
-    stateDir:
-      values["state-dir"] === undefined
-        ? undefined
-        : resolve(values["state-dir"]),
-    record: resolve(values.record ?? join(root, RECORD_FILE)),
-    localOverride: values["local-override"],
-    localSettings: values["local-settings"],
-    delivery: values.delivery,
-  };
   const settingsAdapters = createSettingsAdapters();
 
   if (command === "check") {
     const cursor = new CheckCursor();
     let failure: unknown;
+    // A located drift needs the root, which the discovery inside the check sets first.
+    let root = process.cwd();
     const check = async () => {
       try {
+        const paths = await locateInputs(values);
+        root = paths.root;
         if (
           values.format === "sarif" &&
           pathWithin(root, paths.vault) === undefined
@@ -235,7 +269,7 @@ async function main(argv: readonly string[]): Promise<void> {
     return;
   }
 
-  const inputs = await readInputs(paths);
+  const inputs = await readInputs(await locateInputs(values));
   const launcher = new ObsidianLauncher();
   await applyProfile(inputs, {
     bundles: new LauncherBundleProvider(launcher),
@@ -247,12 +281,14 @@ async function main(argv: readonly string[]): Promise<void> {
 }
 
 /**
- * Return the exit status of an error: 2 for a wrong invocation, an invalid input or an unusable
- * state folder, 1 for a drift found by the check or a failure of the command.
+ * Return the exit status of an error: 2 for a wrong invocation, an invalid input, a failed
+ * discovery of the record or an unusable state folder, 1 for a drift found by the check or a
+ * failure of the command.
  */
 function exitStatus(error: unknown): number {
   if (
     error instanceof UsageError ||
+    error instanceof DiscoveryError ||
     error instanceof ProfileError ||
     error instanceof FileFormatError ||
     error instanceof StateFolderError
