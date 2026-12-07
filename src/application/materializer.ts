@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import {
+  access,
   copyFile,
   lstat,
   mkdir,
@@ -478,7 +479,7 @@ async function reconcileSettings(
     await resolveSourceFile(
       root,
       plugin.settings.source,
-      `${plugin.id} project-owned settings`,
+      recordSourceLabel(plugin),
     );
     await rm(destination, { force: true });
     return;
@@ -732,7 +733,7 @@ async function verifySettings(
   if (plugin.settings.policy === "project-owned") {
     const source = plugin.settings.source;
     await cursor.within(atSource, () =>
-      resolveSourceFile(root, source, `${plugin.id} project-owned settings`),
+      resolveSourceFile(root, source, recordSourceLabel(plugin)),
     );
     await cursor.within(fileStep("settings/native", native), async () => {
       if (await exists(native)) {
@@ -834,9 +835,8 @@ function requireSettingsAdapter(
 /**
  * Select the adapter of a projected plugin and the one source that it reads.
  *
- * A local source replaces the canonical source in full. The canonical source of an adapter
- * that reads the configuration file of its tool lies at the place fixed by the command-line
- * conventions; the record names the source of every other adapter.
+ * The canonical source is the file that `settings.source` of the record names; a local source
+ * replaces it in full. No other place is searched, so an unusable source stops the command.
  */
 async function selectSettingsSource(
   plugin: PluginRecord,
@@ -848,101 +848,32 @@ async function selectSettingsSource(
     throw new ProfileError(`${plugin.id} does not use projected settings`);
   }
   const adapter = requireSettingsAdapter(plugin, adapters);
-  const canonical = canonicalSettingsSource(
-    plugin.id,
-    plugin.settings.source,
-    adapter.toolSettingsFile,
-  );
   const local = localSettingsSources[plugin.id];
-  const mode = local === undefined ? "canonical" : "local";
-  let source: string;
   if (local !== undefined) {
-    source = local.source;
-  } else if (canonical.kind === "declared") {
-    source = canonical.path;
-  } else {
-    source = await locateToolSettingsFile(root, canonical.name, plugin.id);
+    return {
+      adapter,
+      mode: "local",
+      path: await resolveSourceFile(
+        root,
+        local.source,
+        `local settings source of ${plugin.id}`,
+      ),
+    };
   }
   return {
     adapter,
-    mode,
+    mode: "canonical",
     path: await resolveSourceFile(
       root,
-      source,
-      `${plugin.id} ${mode} settings source`,
+      plugin.settings.source,
+      recordSourceLabel(plugin),
     ),
   };
 }
 
-type CanonicalSettingsSource =
-  | { readonly kind: "declared"; readonly path: string }
-  | { readonly kind: "tool"; readonly name: string };
-
-/** Pair the source declared by the record with the tool configuration file of the adapter. */
-function canonicalSettingsSource(
-  pluginId: string,
-  declared: string | undefined,
-  toolFile: string | undefined,
-): CanonicalSettingsSource {
-  if (toolFile !== undefined) {
-    if (declared !== undefined) {
-      throw new ProfileError(
-        `${pluginId} reads the tool configuration file ${toolFile}, whose place is fixed; remove settings.source from the record`,
-      );
-    }
-    return { kind: "tool", name: toolFile };
-  }
-  if (declared === undefined) {
-    throw new ProfileError(
-      `${pluginId} settings require settings.source in the record`,
-    );
-  }
-  return { kind: "declared", path: declared };
-}
-
-/**
- * Return the root-relative path of the configuration file of a tool.
- *
- * The file lies at `config/tools/<name>` or at `<name>` below the root. Two files are an error
- * that names both, since a silent precedence would apply a file that the researcher does not
- * expect.
- */
-async function locateToolSettingsFile(
-  root: string,
-  name: string,
-  pluginId: string,
-): Promise<string> {
-  const candidates = [`config/tools/${name}`, name];
-  const present: string[] = [];
-  for (const candidate of candidates) {
-    if (await entryExists(join(root, candidate))) {
-      present.push(candidate);
-    }
-  }
-  if (present.length > 1) {
-    throw new ProfileError(
-      `${pluginId} has two configuration files, ${present.map((path) => join(root, path)).join(" and ")}; keep one`,
-    );
-  }
-  const [found] = present;
-  if (found === undefined) {
-    throw new ProfileError(
-      `${pluginId} configuration file is missing: looked for ${candidates.map((path) => join(root, path)).join(" and ")}`,
-    );
-  }
-  return found;
-}
-
-async function entryExists(path: string): Promise<boolean> {
-  try {
-    await lstat(path);
-    return true;
-  } catch (error) {
-    if (isMissing(error)) {
-      return false;
-    }
-    throw error;
-  }
+/** Name the field of the record that declares the source of a plugin, for a message. */
+function recordSourceLabel(plugin: PluginRecord): string {
+  return `settings.source of ${plugin.id}`;
 }
 
 async function projectSettingsDigest(
@@ -1143,11 +1074,11 @@ async function readMutableJsonFile(
   }
 }
 
-function resolveWithin(root: string, path: string): string {
+function resolveWithin(root: string, path: string, label: string): string {
   const resolved = resolve(root, path);
   const rel = relative(root, resolved);
   if (rel.startsWith("..") || isAbsolute(rel)) {
-    throw new ProfileError(`path leaves the settings-source root: ${path}`);
+    throw new ProfileError(`${label} leaves the root ${root}: ${path}`);
   }
   return resolved;
 }
@@ -1157,7 +1088,7 @@ async function resolveSourceFile(
   path: string,
   label: string,
 ): Promise<string> {
-  const lexical = resolveWithin(root, path);
+  const lexical = resolveWithin(root, path, label);
   let actualRoot: string;
   let actualSource: string;
   try {
@@ -1176,6 +1107,11 @@ async function resolveSourceFile(
     throw new ProfileError(`${label} resolves outside the consumer root`);
   }
   await requireFile(actualSource, label);
+  try {
+    await access(actualSource, constants.R_OK);
+  } catch {
+    throw new ProfileError(`${label} cannot be read: ${lexical}`);
+  }
   return actualSource;
 }
 

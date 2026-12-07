@@ -1,11 +1,6 @@
 # Settings adapters
 
-The settings adapters generate complete native plugin settings from portable YAML sources. A profile selects an adapter through `settings.adapter`. The canonical source of an adapter has one of two places:
-
-- the adapter of a tool of the workspace reads the configuration file of that tool, at `config/tools/<tool>.yml` or `<tool>.yml` below the root, and the profile names no `settings.source`;
-- any other adapter reads the YAML source named by `settings.source`.
-
-The [command-line conventions](https://github.com/esther-poniatowski/keystone/blob/main/docs/internals/cli-conventions.md) of the workspace fix the place of a tool configuration file. When files exist at both places, the materializer stops with an error that names both. A profile that names `settings.source` for such an adapter is invalid.
+The settings adapters generate complete native plugin settings from portable YAML sources. A profile selects an adapter through `settings.adapter`, and names the canonical source of the adapter through `settings.source`, a path relative to the root. The materializer reads that file and searches no other place. When the profile names no source, or the named file is missing or cannot be read, the command stops with an error that names the plugin and the field.
 
 The local-settings flag `--local-settings` may select a complete local source. The local record maps a plugin identifier to one source path. The adapter reads either that source or the canonical source. Both paths resolve from the root of the consumer repository. Delivery mode rejects every active local source.
 
@@ -15,7 +10,7 @@ During `check`, each adapter regenerates its expected native file. Therefore, th
 
 ## Ekphrasis
 
-The adapter identifier `ekphrasis@1` reads the configuration file of Ekphrasis, `config/tools/ekphrasis.yml` or `ekphrasis.yml` at the root. Ekphrasis owns the format of that file, its check and its projection onto the settings keys of the plugin, and publishes them in the package `@ekphrasis/configuration`. The [configuration page of Ekphrasis](https://github.com/esther-poniatowski/ekphrasis/blob/main/docs/features/configuration.md) states the keys of the file and the setting of each key.
+The adapter identifier `ekphrasis@1` reads the configuration file `ekphrasis.yml` of Ekphrasis at the path that `settings.source` names. Ekphrasis owns the format of that file, its check and its projection onto the settings keys of the plugin, and publishes them in the package `@ekphrasis/configuration`. The [configuration page of Ekphrasis](https://github.com/esther-poniatowski/ekphrasis/blob/main/docs/features/configuration.md) states the keys of the file and the setting of each key.
 
 The adapter has the package check the file. When the file breaks a rule of the format, the command stops with an error that names the file, and the node and the rule of each failure. The adapter then writes the settings that the package projects, without adding, removing or renaming a key. The package rewrites each path of the file into the vault, from the folder of the root inside the vault, and rejects a root outside the vault.
 

@@ -23,8 +23,6 @@ import { parseSettingsSource } from "./parseSettingsSource.js";
  * and project it, and writes the result unchanged.
  */
 export class EkphrasisSettingsAdapter implements SettingsAdapter {
-  readonly toolSettingsFile = "ekphrasis.yml";
-
   supports(plugin: PluginRecord): boolean {
     return plugin.id === "ekphrasis";
   }

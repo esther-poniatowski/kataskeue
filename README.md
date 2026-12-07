@@ -81,17 +81,17 @@ Each plugin selects one settings policy:
 | `project-owned`        | requires a declared project file and removes native `data.json`                                            |
 | `losslessly-projected` | generates native `data.json` through a named adapter; the CLI supplies the supported adapters listed below |
 
-A `losslessly-projected` record names its source through `settings.source`, unless its adapter reads the configuration file of its tool. That file has a fixed place under the [command-line conventions](https://github.com/esther-poniatowski/keystone/blob/main/docs/internals/cli-conventions.md): `config/tools/<tool>.yml` or `<tool>.yml` at the root. The record then names no source, and two files at both places stop the command with an error that names both.
+A `project-owned` or `losslessly-projected` record names its source through `settings.source`, a path relative to the root. The command reads that file and searches no other place. A record without `settings.source`, or a source that is missing or cannot be read, stops the command with an error that names the plugin and the field.
 
 A plugin may also declare root-level `mutable_json_files`. A declared file may be absent. When present, its path must have a lowercase JSON filename, and its content must remain valid JSON. Names must be unique, sorted and distinct from the bundle files, the settings file and the development marker. Other mutable file types and directories are unsupported, and undeclared entries fail reconciliation.
 
 The command-line interface supplies three settings adapters:
 
-| Adapter                           | Source                                          | Source contract                                                     |
-| --------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------- |
-| `ekphrasis@1`                     | `config/tools/ekphrasis.yml` or `ekphrasis.yml` | `ekphrasis:configuration@1`, checked and projected by Ekphrasis     |
-| `full-calendar-remastered@0.13.7` | `settings.source`                               | Tasks calendar, Tasks integration and portable interface choices    |
-| `sieve@1.0.2`                     | `settings.source`                               | project inventory structure and selected stable project identifiers |
+| Adapter                           | Source            | Source contract                                                     |
+| --------------------------------- | ----------------- | ------------------------------------------------------------------- |
+| `ekphrasis@1`                     | `settings.source` | `ekphrasis:configuration@1`, checked and projected by Ekphrasis     |
+| `full-calendar-remastered@0.13.7` | `settings.source` | Tasks calendar, Tasks integration and portable interface choices    |
+| `sieve@1.0.2`                     | `settings.source` | project inventory structure and selected stable project identifiers |
 
 The [settings-adapter guide](docs/settings-adapters.md) defines the required keys and admitted values of the sources of Full Calendar and Sieve, and names the owner that defines the configuration of Ekphrasis.
 

@@ -227,3 +227,37 @@ test("accepts local sources only for projected settings", () => {
     );
   }
 });
+
+test("refuses a settings policy without settings.source, naming the plugin", () => {
+  for (const settings of [
+    { policy: "project-owned" },
+    { policy: "losslessly-projected", adapter: "ekphrasis@1" },
+  ]) {
+    assert.throws(
+      () =>
+        parseProfile({
+          _schema: "kataskeue:obsidian-plugins@1",
+          runtime: {
+            minimum_obsidian: "1.0.0",
+            checked_obsidian: "1.14.5",
+            checked_installer: "1.14.5",
+          },
+          plugins: [
+            {
+              id: "ekphrasis",
+              repository: "https://github.com/example/ekphrasis",
+              requirement: "required",
+              enabled: true,
+              bundle: { kind: "release", tag: "1.0.0" },
+              files: { "manifest.json": digest, "main.js": digest },
+              settings,
+            },
+          ],
+        }),
+      {
+        name: "ProfileError",
+        message: /plugin ekphrasis, settings\.source: /,
+      },
+    );
+  }
+});
