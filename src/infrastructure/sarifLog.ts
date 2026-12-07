@@ -1,5 +1,7 @@
 import { isAbsolute, relative, sep } from "node:path";
 
+import { locationName } from "@elenchos/profile";
+
 import {
   CHECK_RULES,
   type CheckOutcome,
@@ -50,16 +52,11 @@ export function resourcePath(step: CheckStep, root: string): string {
 }
 
 /**
- * Return `path:<path>`, followed by `#<locus>` when the locus is not empty.
- *
- * In the resource, `%` is written `%25` and `#` is written `%23`, so that the
- * name splits at its first `#`; the locus is written as is.
+ * Return the name of the logical location of `step`: the resource
+ * `path:<path>` and the locus of the step, written by `@elenchos/profile`.
  */
 export function logicalName(step: CheckStep, root: string): string {
-  const resource = `path:${resourcePath(step, root)
-    .replaceAll("%", "%25")
-    .replaceAll("#", "%23")}`;
-  return step.locus === "" ? resource : `${resource}#${step.locus}`;
+  return locationName(`path:${resourcePath(step, root)}`, step.locus);
 }
 
 /**
