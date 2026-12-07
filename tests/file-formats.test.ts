@@ -243,7 +243,7 @@ function runCheck(vault: string, ...options: string[]) {
 
 async function vaultHolding(record: string): Promise<string> {
   const vault = await mkdtemp(join(tmpdir(), "kataskeue-format-cli-"));
-  await writeFile(join(vault, "kataskeue.yml"), record);
+  await writeFile(join(vault, "obsidian-plugins.yml"), record);
   return vault;
 }
 

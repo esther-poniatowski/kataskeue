@@ -55,16 +55,16 @@ Release files and mutable plugin state remain separate. Release files have canon
 
 Each versioned file declares its format in the key `_schema`, as its first key:
 
-| File                                | Written by     | `_schema`                       |
-| ----------------------------------- | -------------- | ------------------------------- |
-| canonical record `kataskeue.yml`    | the researcher | `kataskeue:obsidian-plugins@1`  |
-| installation receipt                | `apply`        | `kataskeue:receipt@2`           |
-| transaction journal                 | `apply`        | `kataskeue:transaction@1`       |
-| source of the `sieve@1.0.2` adapter | the researcher | `sieve:configuration@1`         |
-| source of the Full Calendar adapter | the researcher | `full-calendar:configuration@1` |
-| `ekphrasis.yml`                     | the researcher | `ekphrasis:configuration@1`     |
+| File                                    | Written by     | `_schema`                       |
+| --------------------------------------- | -------------- | ------------------------------- |
+| canonical record `obsidian-plugins.yml` | the researcher | `kataskeue:obsidian-plugins@1`  |
+| installation receipt                    | `apply`        | `kataskeue:receipt@2`           |
+| transaction journal                     | `apply`        | `kataskeue:transaction@1`       |
+| source of the `sieve@1.0.2` adapter     | the researcher | `sieve:configuration@1`         |
+| source of the Full Calendar adapter     | the researcher | `full-calendar:configuration@1` |
+| `ekphrasis.yml`                         | the researcher | `ekphrasis:configuration@1`     |
 
-The canonical record is the configuration file of Kataskeue: the command reads the file named by `--record`, or the file that [Hodegos](https://github.com/esther-poniatowski/hodegos) finds in an accepted place of the root. Its type stays `obsidian-plugins`, the identifier that existing records declare.
+The canonical record is not a configuration file of Kataskeue, because the command reads it from `--record` or from the root, and no configuration lookup finds it. Therefore, its type is `obsidian-plugins`.
 
 The reader compares the whole value with the one identifier that it supports. A command stops with status 2 when the key is absent, when the key holds another value, or when the file keeps the retired key `format_version`, in the text output and in the findings log alike. The message names the expected value. Such a file is an unusable input and not a drift of the vault, so the findings log records a failed run and no result.
 

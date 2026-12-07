@@ -2,7 +2,7 @@
 
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { dirname, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 import { discover, DiscoveryError, type Tool } from "@hodegos/discovery";
@@ -37,10 +37,13 @@ const USAGE =
   "usage: kataskeue <apply|check> [-r ROOT] [--vault PATH] [--state-dir PATH] [--record PATH] [--local-override PATH] [--local-settings PATH] [--delivery] [--format text|sarif] [-o PATH]\n       kataskeue -v|--version";
 
 /**
- * Convention of Kataskeue, declared to Hodegos: the canonical record is the configuration file
- * `kataskeue.yml`, and the variable `KATASKEUE_ROOT` names the root.
+ * Convention of Kataskeue, declared to Hodegos to resolve the root: the variable `KATASKEUE_ROOT`
+ * names the root, and a folder holding `kataskeue.yml` in an accepted place is a root.
  */
 const TOOL: Tool = { name: "kataskeue", extensions: ["yml"] };
+
+/** Name of the canonical record at the root, read when `--record` is absent. */
+const RECORD_FILE = "obsidian-plugins.yml";
 
 /** A wrong invocation or an unusable input file: exit status 2. */
 class UsageError extends Error {
@@ -71,7 +74,7 @@ interface InputPaths {
   readonly delivery: boolean;
 }
 
-/** Read one input file named on the command line or found by the discovery. */
+/** Read one input file named on the command line or found at the root. */
 async function readInputFile(path: string, label: string): Promise<unknown> {
   let contents: string;
   try {
@@ -134,37 +137,27 @@ interface InputOptions {
 }
 
 /**
- * Resolve the root of the consumer repository and the canonical record through Hodegos.
+ * Resolve the root of the consumer repository through Hodegos, and the paths of the inputs.
  *
  * Hodegos takes the root from `--root`, then from the variable `KATASKEUE_ROOT`, then from the
- * nearest folder that holds a record in an accepted place, then from the current folder. The
- * record is the file named by `--record`, else the single accepted place of the root that holds
- * one. A command stops with status 2 when no place holds a record.
+ * nearest folder that holds `kataskeue.yml` in an accepted place, then from the current folder.
+ * Kataskeue has no configuration file of its own, so it reads no file that Hodegos finds. The
+ * canonical record is the file named by `--record`, else `obsidian-plugins.yml` at the root.
  */
 async function locateInputs(options: InputOptions): Promise<InputPaths> {
-  const found = await discover(
+  const { root } = await discover(
     TOOL,
-    {
-      cwd: process.cwd(),
-      root: options.root ?? null,
-      config: options.record ?? null,
-      environ: process.env,
-    },
+    { cwd: process.cwd(), root: options.root ?? null, environ: process.env },
     nodeFileSystem,
   );
-  if (found.configuration === null) {
-    throw new UsageError(
-      `the canonical record is missing: no ${TOOL.name}.${TOOL.extensions[0]} in an accepted place of ${found.root}; name another file with --record`,
-    );
-  }
   return {
-    root: found.root,
-    vault: resolve(options.vault ?? found.root),
+    root,
+    vault: resolve(options.vault ?? root),
     stateDir:
       options["state-dir"] === undefined
         ? undefined
         : resolve(options["state-dir"]),
-    record: found.configuration,
+    record: resolve(options.record ?? join(root, RECORD_FILE)),
     localOverride: options["local-override"],
     localSettings: options["local-settings"],
     delivery: options.delivery,
@@ -282,7 +275,7 @@ async function main(argv: readonly string[]): Promise<void> {
 
 /**
  * Return the exit status of an error: 2 for a wrong invocation, an invalid input, a failed
- * discovery of the record or an unusable state folder, 1 for a drift found by the check or a
+ * discovery of the root or an unusable state folder, 1 for a drift found by the check or a
  * failure of the command.
  */
 function exitStatus(error: unknown): number {
