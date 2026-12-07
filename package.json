@@ -34,6 +34,7 @@
     "schema:check": "tsx scripts/write-schema.ts --check"
   },
   "dependencies": {
+    "@ekphrasis/configuration": "https://github.com/esther-poniatowski/ekphrasis/releases/download/0.4.0/ekphrasis-configuration-0.4.0.tgz",
     "@elenchos/profile": "https://github.com/esther-poniatowski/elenchos/releases/download/v0.1.0/elenchos-profile-0.1.0.tgz",
     "@hodegos/discovery": "https://github.com/esther-poniatowski/hodegos/releases/download/v0.1.0/hodegos-discovery-0.1.0.tgz",
     "obsidian-launcher": "3.5.0-beta.0",
