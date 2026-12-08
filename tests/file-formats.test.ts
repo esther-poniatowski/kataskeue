@@ -39,7 +39,7 @@ async function projectThrough(
   file: Body,
 ): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), "kataskeue-format-"));
-  await mkdir(join(root, "projects"));
+  await mkdir(join(root, "units"));
   const source = join(root, "source.yml");
   const destination = join(root, "data.json");
   await writeFile(source, JSON.stringify(file));
@@ -76,7 +76,7 @@ const adapterFormats = [
         first_day: 1,
         time_format_24h: true,
         weather_hidden: true,
-        display_timezone: "Europe/Paris",
+        display_timezone: "Pacific/Auckland",
       },
       tasks: {
         backlog_date_target: "scheduledDate",
@@ -93,8 +93,8 @@ const adapterFormats = [
     identifier: "sieve:configuration@1",
     adapter: new SieveSettingsAdapter(),
     body: {
-      projects_root: "projects",
-      specification_file: "project.yml",
+      projects_root: "units",
+      specification_file: "unit.yml",
       selected_project_ids: [],
     },
   },

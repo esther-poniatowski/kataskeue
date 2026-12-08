@@ -37,8 +37,8 @@ test("passes on every setting that Ekphrasis projects", async () => {
     anagraphe_configuration: "anagraphe.yml",
     path_rules: [
       {
-        pattern: "projects/**/project.yml",
-        schema: "utils/schemas/project.schema.yaml",
+        pattern: "units/**/unit.yml",
+        schema: "schemas/unit.schema.yaml",
       },
     ],
     commit_delay: 1000,
@@ -59,25 +59,25 @@ test("passes on every setting that Ekphrasis projects", async () => {
 
 test("passes on the Ekphrasis paths rewritten into the vault", async () => {
   const vault = await mkdtemp(join(tmpdir(), "ekphrasis-vault-"));
-  const root = join(vault, "projects", "sample");
+  const root = join(vault, "units", "sample");
   await mkdir(root, { recursive: true });
   const destination = join(vault, "data.json");
   const { source, document } = await writeEkphrasisConfiguration(root, {
     schema_registry: "specs/schema-registry.yml",
     path_rules: [
       {
-        pattern: "**/{glossary,*.glossary}.yml",
-        schema: "specs/schemas/glossary.schema.yaml",
+        pattern: "**/{lexicon,*.lexicon}.yml",
+        schema: "schemas/lexicon.schema.yaml",
       },
     ],
-    excluded_paths: ["templates/**"],
+    excluded_paths: ["drafts/**"],
     commit_delay: 250,
   });
   const adapter = new EkphrasisSettingsAdapter();
   await adapter.project(source, destination, { consumerRoot: vault, root });
   assert.deepEqual(
     JSON.parse(await readFile(destination, "utf8")),
-    projectConfiguration(document, "projects/sample"),
+    projectConfiguration(document, "units/sample"),
   );
   await assert.rejects(
     adapter.project(source, destination, { consumerRoot: root, root: vault }),
@@ -143,7 +143,7 @@ test("projects the Full Calendar Tasks workflow without credentials", async () =
       "  first_day: 1",
       "  time_format_24h: true",
       "  weather_hidden: true",
-      "  display_timezone: Europe/Paris",
+      "  display_timezone: Pacific/Auckland",
       "tasks:",
       "  backlog_date_target: scheduledDate",
       "  calendar_display_date_target: scheduledDate",
@@ -187,8 +187,8 @@ test("projects the Full Calendar Tasks workflow without credentials", async () =
     includeGlobalQueryInBacklog: true,
     backlogQuery: "",
   });
-  assert.equal(output.displayTimezone, "Europe/Paris");
-  assert.equal(output.lastSystemTimezone, "Europe/Paris");
+  assert.equal(output.displayTimezone, "Pacific/Auckland");
+  assert.equal(output.lastSystemTimezone, "Pacific/Auckland");
   assert.deepEqual(output.googleAccounts, []);
   assert.deepEqual(output.microsoftAccounts, []);
   assert.deepEqual(output.apiTokens, {});
@@ -269,16 +269,16 @@ test("projects exact Sieve rules for unselected project directories", async () =
   const root = await mkdtemp(join(tmpdir(), "sieve-settings-"));
   await writeProject(root, "selected-directory", "selected-project");
   await writeProject(root, "unselected-directory", "unselected-project");
-  await mkdir(join(root, "projects", "_audits"), { recursive: true });
-  await writeFile(join(root, "projects", "TODO.md"), "# Tasks\n");
+  await mkdir(join(root, "units", "unbound"), { recursive: true });
+  await writeFile(join(root, "units", "overview.txt"), "overview\n");
   const source = join(root, "sieve.yml");
   const destination = join(root, "data.json");
   await writeFile(
     source,
     [
       "_schema: sieve:configuration@1",
-      "projects_root: projects",
-      "specification_file: project.yml",
+      "projects_root: units",
+      "specification_file: unit.yml",
       "selected_project_ids:",
       "  - selected-project",
       "",
@@ -291,7 +291,7 @@ test("projects exact Sieve rules for unselected project directories", async () =
   });
   assert.deepEqual(JSON.parse(await readFile(destination, "utf8")), {
     schemaVersion: 1,
-    rules: "/projects/unselected-directory\n",
+    rules: "/units/unselected-directory\n",
     displayName: "",
   });
 });
@@ -305,8 +305,8 @@ test("projects empty Sieve rules when every project is selected", async () => {
     source,
     [
       "_schema: sieve:configuration@1",
-      "projects_root: projects",
-      "specification_file: project.yml",
+      "projects_root: units",
+      "specification_file: unit.yml",
       "selected_project_ids:",
       "  - selected-project",
       "",
@@ -334,8 +334,8 @@ test("rejects duplicate Sieve project identifiers", async () => {
     source,
     [
       "_schema: sieve:configuration@1",
-      "projects_root: projects",
-      "specification_file: project.yml",
+      "projects_root: units",
+      "specification_file: unit.yml",
       "selected_project_ids:",
       "  - absent-project",
       "",
@@ -359,8 +359,8 @@ test("rejects a selected identifier absent from the project inventory", async ()
     source,
     [
       "_schema: sieve:configuration@1",
-      "projects_root: projects",
-      "specification_file: project.yml",
+      "projects_root: units",
+      "specification_file: unit.yml",
       "selected_project_ids:",
       "  - absent-project",
       "",
@@ -389,8 +389,8 @@ test("rejects duplicate and unsorted selected project identifiers", async () => 
       source,
       [
         "_schema: sieve:configuration@1",
-        "projects_root: projects",
-        "specification_file: project.yml",
+        "projects_root: units",
+        "specification_file: unit.yml",
         "selected_project_ids:",
         ...identifiers.map((id) => `  - ${id}`),
         "",
@@ -412,17 +412,17 @@ test("rejects unsafe project directories and malformed specifications", async ()
     ["malformed-project", "scope: {}\n"],
   ] as const) {
     const root = await mkdtemp(join(tmpdir(), "invalid-sieve-settings-"));
-    const project = join(root, "projects", directory);
+    const project = join(root, "units", directory);
     await mkdir(project, { recursive: true });
-    await writeFile(join(project, "project.yml"), contents);
+    await writeFile(join(project, "unit.yml"), contents);
     const source = join(root, "sieve.yml");
     const destination = join(root, "data.json");
     await writeFile(
       source,
       [
         "_schema: sieve:configuration@1",
-        "projects_root: projects",
-        "specification_file: project.yml",
+        "projects_root: units",
+        "specification_file: unit.yml",
         "selected_project_ids: []",
         "",
       ].join("\n"),
@@ -471,7 +471,7 @@ async function writeProject(
   directory: string,
   id: string,
 ): Promise<void> {
-  const project = join(root, "projects", directory);
+  const project = join(root, "units", directory);
   await mkdir(project, { recursive: true });
-  await writeFile(join(project, "project.yml"), `identity:\n  id: ${id}\n`);
+  await writeFile(join(project, "unit.yml"), `identity:\n  id: ${id}\n`);
 }
