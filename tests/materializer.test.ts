@@ -54,6 +54,8 @@ import type {
   OverrideInspector,
   PluginInstaller,
   SettingsAdapter,
+  TrackingAvailability,
+  TrackingInspector,
 } from "../src/ports.js";
 
 /** Return the manifest of a bundle of the plugin `id`. */
@@ -1158,6 +1160,185 @@ test("names the settings file that apply rewrites, and no matching file", async 
   ]);
   assert.equal(await readFile(native, "utf8"), "value: 1\n");
   assert.deepEqual(await applyReporting(options, dependencies), []);
+});
+
+/** Answers tracking questions from a fixed set of tracked paths, and records each question. */
+class FakeTracking implements TrackingInspector {
+  readonly asked: string[] = [];
+  constructor(
+    private readonly tracked: ReadonlySet<string>,
+    private readonly answer: TrackingAvailability = { available: true },
+  ) {}
+  async availability(): Promise<TrackingAvailability> {
+    return this.answer;
+  }
+  async tracks(_root: string, path: string): Promise<boolean> {
+    this.asked.push(path);
+    return this.tracked.has(path);
+  }
+}
+
+const nativeSettingsPath = ".obsidian/plugins/sample-plugin/data.json";
+
+/** Apply a fixture under `settings` whose vault holds a native data file, and return it. */
+async function applyTrackingFixture(
+  settings: PluginRecord["settings"],
+): Promise<{
+  readonly options: { readonly vault: string; readonly profile: PluginProfile };
+  readonly settingsAdapters: Record<string, SettingsAdapter>;
+  readonly native: string;
+}> {
+  const fixture = await createFixture({ settings });
+  await mkdir(join(fixture.vault, "settings"));
+  await writeFile(join(fixture.vault, "settings", "sample.yml"), "value: 1\n");
+  const native = join(fixture.vault, nativeSettingsPath);
+  if (settings.policy !== "project-owned") {
+    await writeFile(native, '{"kept":true}\n');
+  }
+  const settingsAdapters = {
+    sample: {
+      supports: () => true,
+      async project(source: string, destination: string) {
+        await writeFile(destination, await readFile(source, "utf8"));
+      },
+    },
+  };
+  const options = { vault: fixture.vault, profile: fixture.profile };
+  await applyProfile(options, {
+    bundles: new StaticProvider(fixture.bundle),
+    installer: new CopyingInstaller(),
+    settingsAdapters,
+  });
+  return { options, settingsAdapters, native };
+}
+
+/** Check `options` with `tracking`, and return the outcome and the notices. */
+async function checkTracking(
+  fixture: Awaited<ReturnType<typeof applyTrackingFixture>>,
+  tracking: TrackingInspector,
+): Promise<{ outcome: CheckOutcome; notices: MaterializerNotice[] }> {
+  const cursor = new CheckCursor();
+  const notices: MaterializerNotice[] = [];
+  const outcome = await observeCheck(
+    () =>
+      checkProfile(fixture.options, {
+        settingsAdapters: fixture.settingsAdapters,
+        tracking,
+        report: (notice) => notices.push(notice),
+        cursor,
+      }),
+    cursor,
+  );
+  return { outcome, notices };
+}
+
+test("reports a tracked data file of a projected plugin", async () => {
+  const fixture = await applyTrackingFixture({
+    policy: "losslessly-projected",
+    source: "settings/sample.yml",
+    adapter: "sample",
+  });
+  const tracked = await checkTracking(
+    fixture,
+    new FakeTracking(new Set([nativeSettingsPath])),
+  );
+  assert.equal(tracked.outcome.kind, "drift");
+  if (tracked.outcome.kind === "drift") {
+    assert.equal(tracked.outcome.step.rule, "settings/tracking");
+    assert.equal(tracked.outcome.step.path, fixture.native);
+    assert.match(tracked.outcome.message, /sample-plugin/);
+    assert.ok(tracked.outcome.message.includes(nativeSettingsPath));
+    assert.match(tracked.outcome.message, /losslessly-projected/);
+    assert.match(tracked.outcome.message, /expected untracked/);
+  }
+  const untracked = await checkTracking(fixture, new FakeTracking(new Set()));
+  assert.deepEqual(untracked.outcome, { kind: "complete" });
+});
+
+test("reports a tracked data file of a machine-local plugin", async () => {
+  const fixture = await applyTrackingFixture({ policy: "machine-local" });
+  const tracked = await checkTracking(
+    fixture,
+    new FakeTracking(new Set([nativeSettingsPath])),
+  );
+  assert.equal(tracked.outcome.kind, "drift");
+  assert.match(
+    tracked.outcome.kind === "drift" ? tracked.outcome.message : "",
+    /machine-local/,
+  );
+  const untracked = await checkTracking(fixture, new FakeTracking(new Set()));
+  assert.deepEqual(untracked.outcome, { kind: "complete" });
+});
+
+test("reports an untracked data file of a native-portable plugin", async () => {
+  const fixture = await applyTrackingFixture({ policy: "native-portable" });
+  const untracked = await checkTracking(fixture, new FakeTracking(new Set()));
+  assert.equal(untracked.outcome.kind, "drift");
+  if (untracked.outcome.kind === "drift") {
+    assert.equal(untracked.outcome.step.rule, "settings/tracking");
+    assert.ok(untracked.outcome.message.includes(nativeSettingsPath));
+    assert.match(untracked.outcome.message, /native-portable/);
+    assert.match(untracked.outcome.message, /expected tracked/);
+  }
+  const tracked = await checkTracking(
+    fixture,
+    new FakeTracking(new Set([nativeSettingsPath])),
+  );
+  assert.deepEqual(tracked.outcome, { kind: "complete" });
+  await rm(fixture.native);
+  const absent = await checkTracking(fixture, new FakeTracking(new Set()));
+  assert.deepEqual(absent.outcome, { kind: "complete" });
+});
+
+test("asks no tracking question of a project-owned plugin", async () => {
+  const fixture = await applyTrackingFixture({
+    policy: "project-owned",
+    source: "settings/sample.yml",
+  });
+  const tracking = new FakeTracking(new Set([nativeSettingsPath]));
+  const { outcome } = await checkTracking(fixture, tracking);
+  assert.deepEqual(outcome, { kind: "complete" });
+  assert.deepEqual(tracking.asked, []);
+});
+
+test("skips the tracking step with one notice outside a Git work tree", async () => {
+  const fixture = await applyTrackingFixture({ policy: "native-portable" });
+  const reason = "the root is not inside a Git work tree";
+  const tracking = new FakeTracking(new Set(), { available: false, reason });
+  const { outcome, notices } = await checkTracking(fixture, tracking);
+  assert.deepEqual(outcome, { kind: "complete" });
+  assert.deepEqual(notices, [{ kind: "tracking-skipped", reason }]);
+  assert.deepEqual(tracking.asked, []);
+  await writeFile(
+    join(
+      fixture.options.vault,
+      ".obsidian",
+      "plugins",
+      "sample-plugin",
+      "main.js",
+    ),
+    "export const drifted = 1;\n",
+  );
+  const drifted = await checkTracking(fixture, tracking);
+  assert.equal(drifted.outcome.kind, "drift");
+});
+
+test("skips the tracking step when the vault lies outside the root", async () => {
+  const fixture = await applyTrackingFixture({ policy: "native-portable" });
+  const root = await mkdtemp(join(tmpdir(), "kataskeue-root-"));
+  const tracking = new FakeTracking(new Set());
+  const notices: MaterializerNotice[] = [];
+  await checkProfile(
+    { ...fixture.options, root },
+    { tracking, report: (notice) => notices.push(notice) },
+  );
+  assert.deepEqual(notices, [
+    {
+      kind: "tracking-skipped",
+      reason: `the vault ${fixture.options.vault} lies outside the root ${root}`,
+    },
+  ]);
+  assert.deepEqual(tracking.asked, []);
 });
 
 test("requires project-owned settings and excludes native data", async () => {

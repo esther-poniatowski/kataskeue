@@ -14,6 +14,16 @@ test("names the plugin and the owned settings that apply resets", () => {
   );
 });
 
+test("states that check skipped the tracking step, and why", () => {
+  assert.equal(
+    describeNotice({
+      kind: "tracking-skipped",
+      reason: "the root /vault is not inside a Git work tree",
+    }),
+    "native settings tracking skipped: the root /vault is not inside a Git work tree",
+  );
+});
+
 test("names the plugin and the settings file that apply rewrites", () => {
   assert.equal(
     describeNotice({

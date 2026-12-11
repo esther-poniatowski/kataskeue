@@ -26,7 +26,7 @@ The check runs its comparisons in steps. Each step applies one rule to one file 
 | the five rules `override/*` | the plugin folder | empty |
 | `settings/source`, `settings/receipt` | the plugin folder | empty |
 | `plugin/mutable-json` | the declared mutable file | empty |
-| `settings/native`, `settings/projected` | the `data.json` of the plugin | empty |
+| `settings/native`, `settings/projected`, `settings/tracking` | the `data.json` of the plugin | empty |
 
 The table writes each path relative to the vault, whereas the log writes it relative to the root. No result holds a region or a discriminator, since each rule applies once to each resource and locus.
 

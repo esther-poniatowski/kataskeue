@@ -72,6 +72,18 @@ export interface OverrideInspector {
   inspect(path: string): Promise<OverrideState>;
 }
 
+/** Whether Git can answer tracking questions at a root, and why not when it cannot. */
+export type TrackingAvailability =
+  | { readonly available: true }
+  | { readonly available: false; readonly reason: string };
+
+/** Reads, without changing the index, whether Git tracks a file of the consumer repository. */
+export interface TrackingInspector {
+  availability(root: string): Promise<TrackingAvailability>;
+  /** Return whether the Git index holds `path`, a path relative to `root`. */
+  tracks(root: string, path: string): Promise<boolean>;
+}
+
 export interface ReplaceOperations {
   move(source: string, destination: string): Promise<void>;
 }

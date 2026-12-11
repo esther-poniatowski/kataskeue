@@ -45,6 +45,8 @@ export type {
   PluginInstaller,
   SettingsAdapter,
   SettingsProjectionContext,
+  TrackingAvailability,
+  TrackingInspector,
 } from "./ports.js";
 export { EkphrasisSettingsAdapter } from "./infrastructure/settings/ekphrasisSettingsAdapter.js";
 export { FullCalendarRemasteredSettingsAdapter } from "./infrastructure/settings/fullCalendarRemasteredSettingsAdapter.js";

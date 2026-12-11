@@ -74,12 +74,14 @@ The receipt repeats these values. The materializer does not inspect the Obsidian
 
 Each plugin selects one settings policy:
 
-| Policy                 | Materializer behavior                                                                                      |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `native-portable`      | preserves the existing native `data.json`; the consumer tracks that file                                   |
-| `machine-local`        | preserves the existing native `data.json`; the consumer leaves that file untracked                         |
-| `project-owned`        | requires a declared project file and removes native `data.json`                                            |
-| `losslessly-projected` | generates native `data.json`, or the keys of it that a named adapter owns, through that adapter; the CLI supplies the supported adapters listed below |
+| Policy                 | Materializer behavior                                                                                                                                 | Git tracking of the native `data.json` |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| `native-portable`      | preserves the existing native `data.json`                                                                                                             | tracked, once the file exists          |
+| `machine-local`        | preserves the existing native `data.json`                                                                                                             | untracked                              |
+| `project-owned`        | requires a declared project file and removes native `data.json`                                                                                       | no rule, since the file is absent      |
+| `losslessly-projected` | generates native `data.json`, or the keys of it that a named adapter owns, through that adapter; the CLI supplies the supported adapters listed below | untracked                              |
+
+The last column states whether the Git repository of the consumer must track the native settings file of the plugin. The [settings file tracking](docs/adr/settings-file-tracking.md) record gives the reason for each policy.
 
 A `project-owned` or `losslessly-projected` record names its source through `settings.source`, a path relative to the root. The command reads that file and searches no other place. A record without `settings.source`, or a source that is missing or cannot be read, stops the command with an error that names the plugin and the field.
 
@@ -103,16 +105,29 @@ The `apply` command builds and verifies a candidate before it changes the target
 kataskeue apply
 ```
 
-When the projected settings file of a plugin differs from the projection of its source, `apply` resets the file. The command then prints one line on standard output for each plugin whose file it reset. The line of an adapter that owns a set of keys names the owned keys that differed. The line of an adapter that owns the whole file names that file, relative to the vault. A native file that already matches its projection yields no line, and neither does an absent one. The command prints these lines only after the replacement succeeds, so a failed `apply` prints none. The following line reports that `apply` reset the commit delay of Ekphrasis:
+When the projected settings of a plugin differ from the projection of its source, `apply` resets them. It resets the owned keys for an adapter that owns a set of keys, and the whole file for an adapter that owns it. Before its final line, the command prints one line on standard output for each plugin whose settings it reset. For a plugin whose adapter owns a set of keys, the line names the owned keys that differed, separated by commas. For a plugin whose adapter owns the whole file, the line names that file, relative to the vault. A native file that already matches its projection yields no line, and neither does an absent one. The command prints these lines only after the replacement succeeds, so a failed `apply` prints none. The following lines report a reset commit delay of Ekphrasis and a rewritten settings file of Sieve:
 
 ```text
 projected settings reset for ekphrasis: commitDelay
+projected settings reset for sieve: .obsidian/plugins/sieve/data.json
 ```
 
 The `check` command compares the current native state with the canonical profile and installation receipt:
 
 ```sh
 kataskeue check
+```
+
+The `check` command also compares the Git tracking of each native settings file with the [tracking column](#profile) of its policy. The comparison covers each plugin of the receipt whose policy sets a tracking rule. A file counts as tracked when the Git index holds it, so a staged addition or removal counts before its commit. An index entry counts even when the file is absent. The command never changes the index. A contradiction is a drift, which stops the check as any drift does. The following message reports a projected settings file that the repository tracks, with its path relative to the root:
+
+```text
+Git tracking of .obsidian/plugins/sieve/data.json contradicts the policy losslessly-projected of sieve: expected untracked; found tracked
+```
+
+Git cannot answer at the root when the root lies outside a Git work tree, when Git is missing, or when Git fails there. In these cases, and when the vault lies outside the root, `check` skips the comparison and runs its other steps. Before its first step, the command prints one line that states the reason, on standard output, or on standard error under the option `--format sarif`:
+
+```text
+native settings tracking skipped: the root /path/to/root is not inside a Git work tree
 ```
 
 Both commands work on the root of a consumer repository. [Hodegos](https://github.com/esther-poniatowski/hodegos) resolves the root as the first of these answers:

@@ -17,7 +17,9 @@ export type MaterializerNotice =
       readonly kind: "settings-file-reset";
       readonly plugin: string;
       readonly file: string;
-    };
+    }
+  /** `check` skipped the step `settings/tracking` of every plugin, for `reason`. */
+  | { readonly kind: "tracking-skipped"; readonly reason: string };
 
 /** Receives each notice of a command, in the order of the plugins of the profile. */
 export type NoticeReporter = (notice: MaterializerNotice) => void;
@@ -29,5 +31,7 @@ export function describeNotice(notice: MaterializerNotice): string {
       return `projected settings reset for ${notice.plugin}: ${notice.keys.join(", ")}`;
     case "settings-file-reset":
       return `projected settings reset for ${notice.plugin}: ${notice.file}`;
+    case "tracking-skipped":
+      return `native settings tracking skipped: ${notice.reason}`;
   }
 }

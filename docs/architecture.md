@@ -2,12 +2,12 @@
 
 This note assigns each part of the materializer to one module layer. The package turns one canonical profile into verified native state.
 
-| Layer          | Responsibility                                                                                    |
-| -------------- | ------------------------------------------------------------------------------------------------- |
-| domain         | validates profiles, local build overrides and local settings sources; defines accepted records    |
-| application    | prepares the declared profile; compares file digests; reconciles installed state; checks receipts |
-| ports          | defines bundle, installer, settings and replacement interfaces                                    |
-| infrastructure | adapts `obsidian-launcher` and future authenticated or artifact providers; writes findings logs   |
+| Layer          | Responsibility                                                                                                                                            |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| domain         | validates profiles, local build overrides and local settings sources; defines accepted records; fixes the Git tracking that each settings policy requires |
+| application    | prepares the declared profile; compares file digests; reconciles installed state; checks receipts                                                         |
+| ports          | defines bundle, installer, settings, Git tracking and replacement interfaces                                                                              |
+| infrastructure | adapts `obsidian-launcher` and future authenticated or artifact providers; reads the Git index; writes findings logs                                      |
 
 Each plugin adapter belongs to the infrastructure layer. The adapter converts its versioned portable source into a native file, of which it owns either the whole or a set of keys, as the [projected settings ownership](adr/projected-settings-ownership.md) decides. Its context supplies the consumer vault root when the adapter must inspect declared repository inputs. The context also supplies the root of the consumer repository, from which a source resolves the paths that it writes, and the native file of the vault, whose other keys an adapter of the second kind keeps.
 
@@ -23,7 +23,7 @@ The apply operation proceeds through one ordered route:
 6. verify the staged state;
 7. record the preceding state on disk and replace the managed native state;
 8. verify the resulting state, retain its receipt, and delete the recovery record;
-9. report each projected settings file that step 5 reset, by its owned keys or as a whole file;
+9. report each projected settings file whose owned keys or whole content the replacement of step 7 reset;
 10. release the vault lock.
 
 The tool never deletes a stale lock automatically. This constraint prevents two commands from reclaiming the same stale lock and then changing one vault concurrently. After an abnormal process exit, an operator removes the lock only after confirming that no materializer command remains active.
@@ -39,14 +39,15 @@ The canonical profile determines which plugins must exist. A receipt identifies 
 The check route uses the same authority boundary:
 
 1. validate the canonical profile, local build overrides and local settings sources;
-2. acquire the vault lock and recover an interrupted change;
+2. acquire the vault lock, recover an interrupted change, and decide whether Git can read the tracking of the vault at the root, reporting the reason when it cannot;
 3. parse the installation receipt and compare its profile digest;
 4. derive expected plugin membership from the profile and valid optional omissions;
 5. compare canonical installs with their declared digests;
 6. compare local installs with the override path, Git state, and recorded bytes;
 7. rerun each adapter and compare the regenerated file with native state, or only the keys that the adapter owns;
-8. report changes to governed configuration;
-9. release the vault lock.
+8. compare the Git tracking of each native settings file with the tracking that its policy requires, when step 2 found that Git can read it;
+9. report changes to governed configuration;
+10. release the vault lock.
 
 Each comparison of the check runs as a step. A step applies one rule to one file or folder of the vault. An injected cursor records the step in progress. Therefore, the command line locates the first drift, and the error classes stay unchanged. The [findings output](adr/findings-output.md) fixes the rules and the location of each.
 

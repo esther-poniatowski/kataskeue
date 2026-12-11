@@ -43,6 +43,8 @@ export const CHECK_RULES = {
     "the native settings differ from the projection of their source",
   "settings/receipt":
     "the receipt records settings for a plugin whose policy records none",
+  "settings/tracking":
+    "the Git tracking of the native data.json contradicts the settings policy",
 } as const;
 
 export type CheckRuleId = keyof typeof CHECK_RULES;

@@ -136,6 +136,21 @@ test("writes a findings log at -o and exits with status 1 on a drift", async () 
   assert.equal(log.runs[0]?.results.length, 1);
 });
 
+test("prints one line when the root lies outside a Git work tree", async () => {
+  const vault = await vaultWithRecord();
+  const skipped =
+    /^native settings tracking skipped: the root .+ is not inside a Git work tree/m;
+  const text = run(["check"], { cwd: vault });
+  assert.equal(text.status, 1);
+  assert.equal(text.stdout.match(new RegExp(skipped, "gm"))?.length, 1);
+  assert.match(text.stderr, /receipt/);
+  const sarif = run(["check", "--format", "sarif", "-o", "k.sarif"], {
+    cwd: vault,
+  });
+  assert.equal(sarif.stdout, "");
+  assert.match(sarif.stderr, skipped);
+});
+
 test("takes the state folder from --state-dir, relative to the current folder", async () => {
   const vault = await vaultWithRecord();
   await mkdir(join(vault, "state"));

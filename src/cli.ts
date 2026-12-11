@@ -24,6 +24,7 @@ import {
 } from "./domain/localSettingsSources.js";
 import { LauncherBundleProvider } from "./infrastructure/launcherBundleProvider.js";
 import { GitOverrideInspector } from "./infrastructure/gitOverrideInspector.js";
+import { GitTrackingInspector } from "./infrastructure/gitTrackingInspector.js";
 import { ObsidianLauncherInstaller } from "./infrastructure/obsidianLauncherInstaller.js";
 import {
   FileFormatError,
@@ -232,6 +233,12 @@ async function main(argv: readonly string[]): Promise<void> {
           overrideInspector: new GitOverrideInspector(),
           settingsAdapters,
           cursor,
+          tracking: new GitTrackingInspector(),
+          // Standard output carries the findings log under --format sarif.
+          report: (notice) =>
+            (values.format === "text" ? process.stdout : process.stderr).write(
+              `${describeNotice(notice)}\n`,
+            ),
         });
       } catch (error) {
         failure = error;

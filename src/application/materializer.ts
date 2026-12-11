@@ -46,7 +46,12 @@ import type {
   ReplaceOperations,
   SettingsAdapter,
   SettingsProjectionContext,
+  TrackingInspector,
 } from "../ports.js";
+import {
+  requiredTracking,
+  trackingContradiction,
+} from "../domain/settingsTracking.js";
 import type {
   InstallationReceipt,
   OmittedPlugin,
@@ -329,11 +334,17 @@ async function applyProfileLocked(
   }
 }
 
-/** Dependencies of the check; the cursor records the step that failed. */
+/**
+ * Dependencies of the check; the cursor records the step that failed, and the tracking inspector
+ * answers the step `settings/tracking`, which the check skips without it.
+ */
 export type CheckDependencies = Pick<
   MaterializerDependencies,
-  "overrideInspector" | "settingsAdapters"
-> & { readonly cursor?: CheckCursor };
+  "overrideInspector" | "settingsAdapters" | "report"
+> & {
+  readonly cursor?: CheckCursor;
+  readonly tracking?: TrackingInspector;
+};
 
 /** Verify native state against the canonical profile and an optional local override record. */
 export async function checkProfile(
@@ -383,6 +394,7 @@ async function checkProfileLocked(
   const root = resolve(options.root ?? vault);
   const cursor = dependencies.cursor ?? new CheckCursor();
   await recoverIncompleteTransaction(vault, places.folder);
+  const tracking = await availableTracking(root, vault, dependencies);
   const obsidian = join(vault, ".obsidian");
   const receiptPath = join(obsidian, "plugin-installation.json");
   const atReceipt = (rule: CheckRuleId, locus = "") =>
@@ -413,8 +425,37 @@ async function checkProfileLocked(
     dependencies.settingsAdapters ?? {},
     options.localSettingsSources ?? {},
     cursor,
+    tracking,
   );
   return receipt;
+}
+
+/**
+ * Return the tracking inspector that the check consults at `root`, or `undefined` after reporting
+ * why the check skips the step `settings/tracking`.
+ *
+ * The inspector answers for paths relative to the root, so a vault outside the root, which only the
+ * findings log rejects, is skipped: its files may lie in no repository of the root.
+ */
+async function availableTracking(
+  root: string,
+  vault: string,
+  dependencies: CheckDependencies,
+): Promise<TrackingInspector | undefined> {
+  const skip = (reason: string): undefined => {
+    dependencies.report?.({ kind: "tracking-skipped", reason });
+    return undefined;
+  };
+  const inspector = dependencies.tracking;
+  if (inspector === undefined) {
+    return skip("no tracking inspector is configured");
+  }
+  const offset = relative(root, vault);
+  if (offset.startsWith("..") || isAbsolute(offset)) {
+    return skip(`the vault ${vault} lies outside the root ${root}`);
+  }
+  const availability = await inspector.availability(root);
+  return availability.available ? inspector : skip(availability.reason);
 }
 
 async function reconcileStage(
@@ -573,6 +614,7 @@ async function verifyNativeState(
   settingsAdapters: Readonly<Record<string, SettingsAdapter>> = {},
   localSettingsSources: LocalSettingsSources = {},
   cursor: CheckCursor = new CheckCursor(),
+  tracking?: TrackingInspector,
 ): Promise<void> {
   const receiptPath = join(obsidian, "plugin-installation.json");
   const pluginsRoot = join(obsidian, "plugins");
@@ -750,7 +792,39 @@ async function verifyNativeState(
       localSettingsSources,
       cursor,
     );
+    if (tracking !== undefined) {
+      await verifySettingsTracking(plugin, root, pluginRoot, tracking, cursor);
+    }
   }
+}
+
+/**
+ * Compare the Git tracking of the native `data.json` of `plugin` with the tracking that its
+ * settings policy requires; a policy without a tracking rule takes no step.
+ */
+async function verifySettingsTracking(
+  plugin: PluginRecord,
+  root: string,
+  pluginRoot: string,
+  tracking: TrackingInspector,
+  cursor: CheckCursor,
+): Promise<void> {
+  const policy = plugin.settings.policy;
+  if (requiredTracking(policy) === undefined) return;
+  const native = join(pluginRoot, "data.json");
+  await cursor.within(fileStep("settings/tracking", native), async () => {
+    const path = relative(root, native);
+    const contradicted = trackingContradiction(policy, {
+      present: await exists(native),
+      tracked: await tracking.tracks(root, path),
+    });
+    if (contradicted !== undefined) {
+      const found = contradicted === "tracked" ? "untracked" : "tracked";
+      throw new DriftError(
+        `Git tracking of ${path} contradicts the policy ${policy} of ${plugin.id}: expected ${contradicted}; found ${found}`,
+      );
+    }
+  });
 }
 
 function validateOmissions(
