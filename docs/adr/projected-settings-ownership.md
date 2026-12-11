@@ -26,6 +26,7 @@ The criteria follow: a plugin start must not produce a drift; a source change mu
 | write the defaults of the plugin into each settings source | keeps the byte comparison | copies the defaults of the plugin into every consumer, and the settings of one machine still drift | rejected |
 | list the owned keys and their defaults in Kataskeue | needs no change to the plugin | copies the settings of the plugin into Kataskeue, which drifts at each release of the plugin | rejected |
 | let the package of the plugin own the keys, the defaults and the comparison | each fact has one owner, and the port stays generic | requires a release of the plugin package before the adapter uses it | selected |
+| keep an owned key that the source omits at the value that the native file holds | lets the settings tab of the plugin set it | gives the setting a second source, which a consumer that leaves the native file untracked never sees, so the value of one machine diverges from the source without a report | rejected |
 
 ## Consequences
 
