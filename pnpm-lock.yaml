@@ -167,8 +167,8 @@ importers:
   .:
     dependencies:
       '@ekphrasis/configuration':
-        specifier: https://github.com/esther-poniatowski/ekphrasis/releases/download/0.4.0/ekphrasis-configuration-0.4.0.tgz
-        version: https://github.com/esther-poniatowski/ekphrasis/releases/download/0.4.0/ekphrasis-configuration-0.4.0.tgz
+        specifier: https://github.com/esther-poniatowski/ekphrasis/releases/download/0.6.0/ekphrasis-configuration-0.6.0.tgz
+        version: https://github.com/esther-poniatowski/ekphrasis/releases/download/0.6.0/ekphrasis-configuration-0.6.0.tgz
       '@elenchos/profile':
         specifier: https://github.com/esther-poniatowski/elenchos/releases/download/v0.1.0/elenchos-profile-0.1.0.tgz
         version: https://github.com/esther-poniatowski/elenchos/releases/download/v0.1.0/elenchos-profile-0.1.0.tgz
@@ -208,9 +208,9 @@ packages:
     engines: {node: '>=8.0.0'}
     hasBin: true
 
-  '@ekphrasis/configuration@https://github.com/esther-poniatowski/ekphrasis/releases/download/0.4.0/ekphrasis-configuration-0.4.0.tgz':
-    resolution: {integrity: sha512-jmhX56Dq70RvLhdd36UELUCnACdzoNTbAToxQCowLJZYxbKiyy+RUnD3Um4hKl8Q2IrCOY2MqF0JN38oFd6JSA==, tarball: https://github.com/esther-poniatowski/ekphrasis/releases/download/0.4.0/ekphrasis-configuration-0.4.0.tgz}
-    version: 0.4.0
+  '@ekphrasis/configuration@https://github.com/esther-poniatowski/ekphrasis/releases/download/0.6.0/ekphrasis-configuration-0.6.0.tgz':
+    resolution: {integrity: sha512-ZxGWeSEf+E8u72bAqrz5rI0b9WHR/ZfovKN4cP2yJtuc646oCkKwHHScDNqwAfhZBvawkcsvrxgE8VYOFKJuKQ==, tarball: https://github.com/esther-poniatowski/ekphrasis/releases/download/0.6.0/ekphrasis-configuration-0.6.0.tgz}
+    version: 0.6.0
     engines: {node: '>=22'}
 
   '@electron/get@5.1.0':
@@ -945,7 +945,7 @@ snapshots:
     dependencies:
       readline-sync: 1.4.10
 
-  '@ekphrasis/configuration@https://github.com/esther-poniatowski/ekphrasis/releases/download/0.4.0/ekphrasis-configuration-0.4.0.tgz':
+  '@ekphrasis/configuration@https://github.com/esther-poniatowski/ekphrasis/releases/download/0.6.0/ekphrasis-configuration-0.6.0.tgz':
     dependencies:
       ajv: 8.20.0
 
