@@ -61,6 +61,7 @@ import {
   type CheckRuleId,
 } from "./checkSteps.js";
 import { withVaultLock } from "./lock.js";
+import type { MaterializerNotice, NoticeReporter } from "./notices.js";
 import {
   prepareStateFolder,
   stateFolderOf,
@@ -78,6 +79,8 @@ export interface MaterializerDependencies {
   readonly overrideInspector?: OverrideInspector;
   readonly settingsAdapters?: Readonly<Record<string, SettingsAdapter>>;
   readonly replacements?: ReplaceOperations;
+  /** Receives the notices of the command; a command without it reports none. */
+  readonly report?: NoticeReporter;
 }
 
 export interface ApplyOptions {
@@ -229,7 +232,7 @@ async function applyProfileLocked(
         enabled: plugin.record.enabled,
       })),
     );
-    await reconcileStage(
+    const resets = await reconcileStage(
       stagedObsidian,
       targetObsidian,
       root,
@@ -314,6 +317,10 @@ async function applyProfileLocked(
     }
     await activeTransaction.finalize();
     transaction = undefined;
+    // A reset takes effect with the replacement, so a failed command reports none.
+    for (const reset of resets) {
+      dependencies.report?.(reset);
+    }
     return receipt;
   } finally {
     if (transaction === undefined) {
@@ -418,7 +425,8 @@ async function reconcileStage(
   prepared: readonly PreparedPlugin[],
   adapters: Readonly<Record<string, SettingsAdapter>>,
   localSettingsSources: LocalSettingsSources,
-): Promise<void> {
+): Promise<MaterializerNotice[]> {
+  const resets: MaterializerNotice[] = [];
   const pluginsRoot = join(stagedObsidian, "plugins");
   await mkdir(pluginsRoot, { recursive: true });
   const expectedIds = new Set(prepared.map((plugin) => plugin.record.id));
@@ -439,7 +447,7 @@ async function reconcileStage(
       join(targetObsidian, "plugins", plugin.record.id),
       pluginRoot,
     );
-    await reconcileSettings(
+    const reset = await reconcileSettings(
       plugin.record,
       targetObsidian,
       root,
@@ -448,6 +456,7 @@ async function reconcileStage(
       adapters,
       localSettingsSources,
     );
+    if (reset !== undefined) resets.push(reset);
     const allowed = allowedPluginFiles(plugin.record);
     for (const entry of await safeReadDirectory(pluginRoot)) {
       if (!allowed.has(entry)) {
@@ -463,8 +472,13 @@ async function reconcileStage(
     join(stagedObsidian, "community-plugins.json"),
     `${JSON.stringify(enabled, null, 2)}\n`,
   );
+  return resets;
 }
 
+/**
+ * Stage the settings of one plugin, and return the reset that the staged settings make to the
+ * native file of the vault, if any.
+ */
 async function reconcileSettings(
   plugin: PluginRecord,
   targetObsidian: string,
@@ -473,7 +487,7 @@ async function reconcileSettings(
   stagedPlugin: string,
   adapters: Readonly<Record<string, SettingsAdapter>>,
   localSettingsSources: LocalSettingsSources,
-): Promise<void> {
+): Promise<MaterializerNotice | undefined> {
   const destination = join(stagedPlugin, "data.json");
   if (plugin.settings.policy === "project-owned") {
     await resolveSourceFile(
@@ -482,7 +496,7 @@ async function reconcileSettings(
       recordSourceLabel(plugin),
     );
     await rm(destination, { force: true });
-    return;
+    return undefined;
   }
   if (plugin.settings.policy === "losslessly-projected") {
     const source = await selectSettingsSource(
@@ -492,13 +506,19 @@ async function reconcileSettings(
       localSettingsSources,
     );
     const current = join(targetObsidian, "plugins", plugin.id, "data.json");
+    const present = await exists(current);
     await source.adapter.project(source.path, destination, {
       consumerRoot,
       root,
-      ...((await exists(current)) ? { current } : {}),
+      ...(present ? { current } : {}),
     });
     await requireFile(destination, `${plugin.id} projected settings`);
-    return;
+    // An absent native file holds no setting to reset.
+    if (!present) return undefined;
+    return settingsReset(plugin, source, current, destination, {
+      consumerRoot,
+      root,
+    });
   }
   const current = join(targetObsidian, "plugins", plugin.id, "data.json");
   if (await exists(current)) {
@@ -506,6 +526,40 @@ async function reconcileSettings(
   } else {
     await rm(destination, { force: true });
   }
+  return undefined;
+}
+
+/**
+ * Return the reset that the staged projection `staged` makes to the native file `current`.
+ *
+ * An adapter that owns some keys names the owned keys that differ from the projection, as the
+ * check does; the other keys are kept, so they are not reset. The native file of an adapter that
+ * owns the whole file is reset when its bytes differ from the projection.
+ */
+async function settingsReset(
+  plugin: PluginRecord,
+  source: SelectedSettingsSource,
+  current: string,
+  staged: string,
+  context: SettingsProjectionContext,
+): Promise<MaterializerNotice | undefined> {
+  if (source.adapter.drift !== undefined) {
+    const keys = await source.adapter.drift(source.path, current, context);
+    return keys.length === 0
+      ? undefined
+      : { kind: "owned-settings-reset", plugin: plugin.id, keys };
+  }
+  const [before, after] = await Promise.all([
+    readFile(current),
+    readFile(staged),
+  ]);
+  return before.equals(after)
+    ? undefined
+    : {
+        kind: "settings-file-reset",
+        plugin: plugin.id,
+        file: relative(context.consumerRoot, current),
+      };
 }
 
 async function verifyNativeState(

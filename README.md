@@ -103,6 +103,12 @@ The `apply` command builds and verifies a candidate before it changes the target
 kataskeue apply
 ```
 
+When the projected settings file of a plugin differs from the projection of its source, `apply` resets the file. The command then prints one line on standard output for each plugin whose file it reset. The line of an adapter that owns a set of keys names the owned keys that differed. The line of an adapter that owns the whole file names that file, relative to the vault. A native file that already matches its projection yields no line, and neither does an absent one. The command prints these lines only after the replacement succeeds, so a failed `apply` prints none. The following line reports that `apply` reset the commit delay of Ekphrasis:
+
+```text
+projected settings reset for ekphrasis: commitDelay
+```
+
 The `check` command compares the current native state with the canonical profile and installation receipt:
 
 ```sh

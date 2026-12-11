@@ -17,7 +17,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { applyProfile, checkProfile } from "../src/application/materializer.js";
+import {
+  applyProfile,
+  checkProfile,
+  type ApplyOptions,
+  type MaterializerDependencies,
+} from "../src/application/materializer.js";
+import type { MaterializerNotice } from "../src/application/notices.js";
 import {
   CheckCursor,
   observeCheck,
@@ -50,8 +56,11 @@ import type {
   SettingsAdapter,
 } from "../src/ports.js";
 
-const manifest =
-  '{"id":"sample-plugin","name":"Sample","version":"1.0.0","minAppVersion":"1.0.0"}\n';
+/** Return the manifest of a bundle of the plugin `id`. */
+function manifestOf(id: string): string {
+  return `{"id":"${id}","name":"Sample","version":"1.0.0","minAppVersion":"1.0.0"}\n`;
+}
+const manifest = manifestOf("sample-plugin");
 const main = "export const sample = true;\n";
 const cleanOverride: OverrideInspector = {
   async inspect() {
@@ -913,15 +922,20 @@ class SampleEkphrasisAdapter extends EkphrasisSettingsAdapter {
 }
 
 /** Apply a profile whose sample plugin projects a configuration of Ekphrasis. */
-async function applyEkphrasisFixture(configuration: string): Promise<{
+async function applyEkphrasisFixture(
+  configuration: string,
+  id = "sample-plugin",
+): Promise<{
   readonly options: { readonly vault: string; readonly profile: PluginProfile };
   readonly dependencies: {
     readonly settingsAdapters: Record<string, SettingsAdapter>;
   };
+  readonly bundle: string;
   readonly source: string;
   readonly native: string;
 }> {
   const fixture = await createFixture({
+    id,
     settings: {
       policy: "losslessly-projected",
       source: "config/ekphrasis.yml",
@@ -940,14 +954,8 @@ async function applyEkphrasisFixture(configuration: string): Promise<{
     installer: new CopyingInstaller(),
     ...dependencies,
   });
-  const native = join(
-    fixture.vault,
-    ".obsidian",
-    "plugins",
-    "sample-plugin",
-    "data.json",
-  );
-  return { options, dependencies, source, native };
+  const native = join(fixture.vault, ".obsidian", "plugins", id, "data.json");
+  return { options, dependencies, bundle: fixture.bundle, source, native };
 }
 
 const ekphrasisConfiguration = [
@@ -1063,6 +1071,93 @@ test("refuses to project Ekphrasis settings over an unreadable data file", async
     ProfileError,
   );
   assert.equal(await readFile(native, "utf8"), "[]\n");
+});
+
+/** Apply `options` once more and return the notices that the command reported. */
+async function applyReporting(
+  options: ApplyOptions,
+  dependencies: Omit<MaterializerDependencies, "report">,
+): Promise<MaterializerNotice[]> {
+  const notices: MaterializerNotice[] = [];
+  await applyProfile(options, {
+    ...dependencies,
+    report: (notice) => notices.push(notice),
+  });
+  return notices;
+}
+
+test("names each owned setting that apply resets, once", async () => {
+  const { options, dependencies, bundle, native } = await applyEkphrasisFixture(
+    ekphrasisConfiguration.replace("commit_delay: 1000\n", ""),
+    "ekphrasis",
+  );
+  await writeFile(
+    native,
+    JSON.stringify({ ...ekphrasisDataFile, commitDelay: 2000 }),
+  );
+  const again = () =>
+    applyReporting(options, {
+      bundles: new StaticProvider(bundle),
+      installer: new CopyingInstaller(),
+      ...dependencies,
+    });
+  assert.deepEqual(await again(), [
+    {
+      kind: "owned-settings-reset",
+      plugin: "ekphrasis",
+      keys: ["commitDelay"],
+    },
+  ]);
+  assert.equal(
+    (JSON.parse(await readFile(native, "utf8")) as Record<string, unknown>)[
+      "commitDelay"
+    ],
+    undefined,
+  );
+  assert.deepEqual(await again(), []);
+});
+
+test("names the settings file that apply rewrites, and no matching file", async () => {
+  const fixture = await createFixture({
+    settings: {
+      policy: "losslessly-projected",
+      source: "settings/sample.yml",
+      adapter: "sample",
+    },
+  });
+  await mkdir(join(fixture.vault, "settings"));
+  await writeFile(join(fixture.vault, "settings", "sample.yml"), "value: 1\n");
+  const adapter: SettingsAdapter = {
+    supports: () => true,
+    async project(source, destination) {
+      await writeFile(destination, await readFile(source, "utf8"));
+    },
+  };
+  const options = { vault: fixture.vault, profile: fixture.profile };
+  const dependencies = {
+    bundles: new StaticProvider(fixture.bundle),
+    installer: new CopyingInstaller(),
+    settingsAdapters: { sample: adapter },
+  };
+  const native = join(
+    fixture.vault,
+    ".obsidian",
+    "plugins",
+    "sample-plugin",
+    "data.json",
+  );
+  assert.deepEqual(await applyReporting(options, dependencies), []);
+  assert.deepEqual(await applyReporting(options, dependencies), []);
+  await writeFile(native, "value: 2\n");
+  assert.deepEqual(await applyReporting(options, dependencies), [
+    {
+      kind: "settings-file-reset",
+      plugin: "sample-plugin",
+      file: ".obsidian/plugins/sample-plugin/data.json",
+    },
+  ]);
+  assert.equal(await readFile(native, "utf8"), "value: 1\n");
+  assert.deepEqual(await applyReporting(options, dependencies), []);
 });
 
 test("requires project-owned settings and excludes native data", async () => {
@@ -1271,6 +1366,8 @@ interface FixtureOptions {
   readonly bundle?: PluginRecord["bundle"];
   readonly settings?: PluginRecord["settings"];
   readonly mutableJsonFiles?: readonly string[];
+  /** Identifier of the plugin; `sample-plugin` by default. */
+  readonly id?: string;
 }
 
 async function createFixture(options: FixtureOptions = {}): Promise<{
@@ -1278,13 +1375,14 @@ async function createFixture(options: FixtureOptions = {}): Promise<{
   readonly bundle: string;
   readonly profile: PluginProfile;
 }> {
+  const id = options.id ?? "sample-plugin";
   const vault = await mkdtemp(join(tmpdir(), "obsidian-plugin-vault-"));
-  await mkdir(join(vault, ".obsidian", "plugins", "sample-plugin"), {
+  await mkdir(join(vault, ".obsidian", "plugins", id), {
     recursive: true,
   });
   await writeFile(join(vault, ".obsidian", "community-plugins.json"), "[]\n");
   await writeFile(join(vault, ".obsidian", "plugin-installation.json"), "{}\n");
-  const bundle = await createBundle(main);
+  const bundle = await createBundle(main, id);
   const requirement = options.requirement ?? "required";
   const profile = parseProfile({
     _schema: "kataskeue:obsidian-plugins@1",
@@ -1295,13 +1393,13 @@ async function createFixture(options: FixtureOptions = {}): Promise<{
     },
     plugins: [
       {
-        id: "sample-plugin",
+        id,
         repository: "https://github.com/example/sample-plugin",
         requirement,
         enabled: requirement === "required",
         bundle: options.bundle ?? { kind: "release", tag: "1.0.0" },
         files: {
-          "manifest.json": digest(manifest),
+          "manifest.json": digest(manifestOf(id)),
           "main.js": options.mainDigest ?? digest(main),
         },
         ...(options.mutableJsonFiles === undefined
@@ -1314,9 +1412,12 @@ async function createFixture(options: FixtureOptions = {}): Promise<{
   return { vault, bundle, profile };
 }
 
-async function createBundle(mainContents: string): Promise<string> {
+async function createBundle(
+  mainContents: string,
+  id = "sample-plugin",
+): Promise<string> {
   const bundle = await mkdtemp(join(tmpdir(), "obsidian-plugin-bundle-"));
-  await writeFile(join(bundle, "manifest.json"), manifest);
+  await writeFile(join(bundle, "manifest.json"), manifestOf(id));
   await writeFile(join(bundle, "main.js"), mainContents);
   return bundle;
 }

@@ -9,6 +9,11 @@ export {
   parseInstallationReceipt,
 } from "./application/receipt.js";
 export type { InstallationReceipt } from "./application/receipt.js";
+export { describeNotice } from "./application/notices.js";
+export type {
+  MaterializerNotice,
+  NoticeReporter,
+} from "./application/notices.js";
 export { parseLocalOverrides, parseProfile } from "./domain/profile.js";
 export { parseLocalSettingsSources } from "./domain/localSettingsSources.js";
 export type {

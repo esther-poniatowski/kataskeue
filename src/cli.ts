@@ -12,6 +12,7 @@ import { parse as parseYaml } from "yaml";
 
 import { applyProfile, checkProfile } from "./application/materializer.js";
 import { CheckCursor, observeCheck } from "./application/checkSteps.js";
+import { describeNotice } from "./application/notices.js";
 import {
   parseLocalOverrides,
   parseProfile,
@@ -269,6 +270,7 @@ async function main(argv: readonly string[]): Promise<void> {
     installer: new ObsidianLauncherInstaller(launcher),
     overrideInspector: new GitOverrideInspector(),
     settingsAdapters,
+    report: (notice) => process.stdout.write(`${describeNotice(notice)}\n`),
   });
   process.stdout.write("plugin profile materialized and verified\n");
 }

@@ -23,7 +23,8 @@ The apply operation proceeds through one ordered route:
 6. verify the staged state;
 7. record the preceding state on disk and replace the managed native state;
 8. verify the resulting state, retain its receipt, and delete the recovery record;
-9. release the vault lock.
+9. report each projected settings file that step 5 reset, by its owned keys or as a whole file;
+10. release the vault lock.
 
 The tool never deletes a stale lock automatically. This constraint prevents two commands from reclaiming the same stale lock and then changing one vault concurrently. After an abnormal process exit, an operator removes the lock only after confirming that no materializer command remains active.
 
