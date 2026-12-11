@@ -18,7 +18,7 @@ The plugin that defines the source format also defines the owned keys, their def
 
 ## Alternatives
 
-The criteria are three: a plugin start must not produce a drift; a source change must still produce one; and the knowledge of the settings of a plugin stays with that plugin.
+The criteria follow: a plugin start must not produce a drift; a source change must still produce one; and the knowledge of the settings of a plugin stays with that plugin.
 
 | Strategy | Advantage | Limitation | Verdict |
 | --- | --- | --- | --- |
@@ -29,7 +29,7 @@ The criteria are three: a plugin start must not produce a drift; a source change
 
 ## Consequences
 
-The selected route fixes four properties:
+The selected route fixes these properties:
 
 - A start of the plugin leaves `check` clean, and `apply` keeps the keys that the plugin writes.
 - A change of an owned key in the native file, or of the source, is reported as a drift that names the key or the source.
