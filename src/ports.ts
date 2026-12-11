@@ -30,9 +30,20 @@ export interface SettingsProjectionContext {
   readonly consumerRoot: string;
   /** Root of the consumer repository, from which the source resolves the paths that it writes. */
   readonly root: string;
+  /**
+   * Native settings file now in the vault, absent when the vault holds none. An adapter that owns
+   * only some keys of the file keeps every other key from it.
+   */
+  readonly current?: string;
 }
 
-/** Generates a complete native settings file from the source that the record names. */
+/**
+ * Generates the native settings file from the source that the record names.
+ *
+ * An adapter either owns the whole file, or owns some of its keys and leaves the others to the
+ * plugin. The second kind implements `drift`, through which the check compares only the keys that
+ * the adapter owns; the native file of the first kind must equal its projection byte for byte.
+ */
 export interface SettingsAdapter {
   supports(plugin: PluginRecord): boolean;
   project(
@@ -40,6 +51,15 @@ export interface SettingsAdapter {
     destination: string,
     context: SettingsProjectionContext,
   ): Promise<void>;
+  /**
+   * Return each owned setting whose value in the native file `native` differs from the projection
+   * of `source`, empty when the two agree.
+   */
+  drift?(
+    source: string,
+    native: string,
+    context: SettingsProjectionContext,
+  ): Promise<readonly string[]>;
 }
 
 export interface OverrideState {

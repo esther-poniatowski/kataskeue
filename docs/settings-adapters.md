@@ -8,11 +8,15 @@ Each source declares its format in the key `_schema`, as its first key, and the 
 
 During `check`, each adapter regenerates its expected native file. Therefore, the check detects changes in inputs read beside the source file.
 
+An adapter owns either the whole native file or a set of its keys, as the [projected settings ownership](adr/projected-settings-ownership.md) decides. The native file of an adapter of the first kind must equal its projection byte for byte. An adapter of the second kind writes only the keys that it owns and keeps the others, and the check compares only those keys.
+
 ## Ekphrasis
 
 The adapter identifier `ekphrasis@1` reads the configuration file `ekphrasis.yml` of Ekphrasis at the path that `settings.source` names. Ekphrasis owns the format of that file, its check and its projection onto the settings keys of the plugin, and publishes them in the package `@ekphrasis/configuration`. The [configuration page of Ekphrasis](https://github.com/esther-poniatowski/ekphrasis/blob/main/docs/features/configuration.md) states the keys of the file and the setting of each key.
 
-The adapter has the package check the file. When the file breaks a rule of the format, the command stops with an error that names the file, and the node and the rule of each failure. The adapter then writes the settings that the package projects, without adding, removing or renaming a key. The package rewrites each path of the file into the vault, from the folder of the root inside the vault, and rejects a root outside the vault.
+The adapter has the package check the file. When the file breaks a rule of the format, the command stops with an error that names the file, and the node and the rule of each failure. The package rewrites each path of the file into the vault, from the folder of the root inside the vault, and rejects a root outside the vault.
+
+The adapter owns the keys of the native file that the package projects onto, and no other. The plugin writes the other keys, such as the Python interpreter of one machine and the state of its interface, and writes each owned setting at its default when the file omits it. The adapter writes the projection with the package, which replaces the owned keys of the native file and keeps every other key; an owned key that the file omits is removed. When the native file holds no JSON object, `apply` stops with an error that names it, since its keys cannot be kept. During `check`, the package names each owned key whose value differs from the projection, a key that one side omits counting at its default, and the drift names those keys.
 
 ## Full Calendar Remastered
 

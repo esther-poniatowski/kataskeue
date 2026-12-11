@@ -4,6 +4,8 @@ import { isAbsolute, relative, resolve, sep } from "node:path";
 import {
   ConfigurationError,
   configurationIssues,
+  driftedSettings,
+  mergeProjection,
   projectConfiguration,
 } from "@ekphrasis/configuration";
 
@@ -15,12 +17,16 @@ import type {
 } from "../../ports.js";
 import { parseSettingsSource } from "./parseSettingsSource.js";
 
+type Json = Record<string, unknown>;
+
 /**
  * Delivers the configuration file of Ekphrasis as the native settings of the plugin.
  *
- * Ekphrasis owns the format of the file, its check and its projection onto the settings keys, and
- * publishes them in `@ekphrasis/configuration`. The adapter reads the file, has the package check
- * and project it, and writes the result unchanged.
+ * Ekphrasis owns the format of the file, its check, its projection onto the settings keys, and the
+ * rule that compares a data file with a projection, and publishes them in
+ * `@ekphrasis/configuration`. The projection owns some keys of the data file; the plugin writes
+ * the others, such as the settings of one machine and the state of its interface. The adapter
+ * therefore replaces only the owned keys, and compares only them.
  */
 export class EkphrasisSettingsAdapter implements SettingsAdapter {
   supports(plugin: PluginRecord): boolean {
@@ -32,31 +38,83 @@ export class EkphrasisSettingsAdapter implements SettingsAdapter {
     destination: string,
     context: SettingsProjectionContext,
   ): Promise<void> {
-    const label = `Ekphrasis configuration file ${source}`;
-    const content = parseSettingsSource(await readFile(source, "utf8"), label);
-    const issues = configurationIssues(content);
-    if (issues.length > 0) {
-      throw new ProfileError(
-        `invalid ${label}: ${issues
-          .map((issue) => `${issue.pointer || "/"}: ${issue.message}`)
-          .join("; ")}`,
-      );
-    }
-    let settings: Record<string, unknown>;
-    try {
-      settings = projectConfiguration(
-        content as Record<string, unknown>,
-        rootInVault(context),
-      );
-    } catch (error) {
-      if (error instanceof ConfigurationError) {
+    const settings = await projectSource(source, context);
+    let stored: Json = {};
+    if (context.current !== undefined) {
+      const current = await readDataFile(context.current);
+      if (current === undefined) {
         throw new ProfileError(
-          `cannot project ${label} into the vault ${resolve(context.consumerRoot)}: ${error.message}`,
+          `cannot keep the settings of ${context.current}: the file holds no JSON object`,
         );
       }
-      throw error;
+      stored = current;
     }
-    await writeFile(destination, `${JSON.stringify(settings, null, 2)}\n`);
+    await writeFile(
+      destination,
+      `${JSON.stringify(mergeProjection(stored, settings), null, 2)}\n`,
+    );
+  }
+
+  async drift(
+    source: string,
+    native: string,
+    context: SettingsProjectionContext,
+  ): Promise<readonly string[]> {
+    const settings = await projectSource(source, context);
+    const stored = await readDataFile(native);
+    if (stored === undefined) {
+      return [`${native} holds no JSON object`];
+    }
+    return driftedSettings(stored, settings);
+  }
+}
+
+/** Read the configuration file, have the package check it, and return its projection. */
+async function projectSource(
+  source: string,
+  context: SettingsProjectionContext,
+): Promise<Json> {
+  const label = `Ekphrasis configuration file ${source}`;
+  const content = parseSettingsSource(await readFile(source, "utf8"), label);
+  const issues = configurationIssues(content);
+  if (issues.length > 0) {
+    throw new ProfileError(
+      `invalid ${label}: ${issues
+        .map((issue) => `${issue.pointer || "/"}: ${issue.message}`)
+        .join("; ")}`,
+    );
+  }
+  try {
+    return projectConfiguration(content as Json, rootInVault(context));
+  } catch (error) {
+    if (error instanceof ConfigurationError) {
+      throw new ProfileError(
+        `cannot project ${label} into the vault ${resolve(context.consumerRoot)}: ${error.message}`,
+      );
+    }
+    throw error;
+  }
+}
+
+/**
+ * Return the JSON object of a data file of the plugin: empty when the file is missing, since the
+ * plugin then takes every default, and `undefined` when the file holds no JSON object.
+ */
+async function readDataFile(path: string): Promise<Json | undefined> {
+  let text: string;
+  try {
+    text = await readFile(path, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
+    throw error;
+  }
+  try {
+    const value: unknown = JSON.parse(text);
+    return typeof value === "object" && value !== null && !Array.isArray(value)
+      ? (value as Json)
+      : undefined;
+  } catch {
+    return undefined;
   }
 }
 

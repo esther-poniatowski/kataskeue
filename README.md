@@ -79,7 +79,7 @@ Each plugin selects one settings policy:
 | `native-portable`      | preserves the existing native `data.json`; the consumer tracks that file                                   |
 | `machine-local`        | preserves the existing native `data.json`; the consumer leaves that file untracked                         |
 | `project-owned`        | requires a declared project file and removes native `data.json`                                            |
-| `losslessly-projected` | generates native `data.json` through a named adapter; the CLI supplies the supported adapters listed below |
+| `losslessly-projected` | generates native `data.json`, or the keys of it that a named adapter owns, through that adapter; the CLI supplies the supported adapters listed below |
 
 A `project-owned` or `losslessly-projected` record names its source through `settings.source`, a path relative to the root. The command reads that file and searches no other place. A record without `settings.source`, or a source that is missing or cannot be read, stops the command with an error that names the plugin and the field.
 

@@ -24,6 +24,7 @@ import {
   type CheckOutcome,
 } from "../src/application/checkSteps.js";
 import { recoverIncompleteTransaction } from "../src/application/transaction.js";
+import { EkphrasisSettingsAdapter } from "../src/infrastructure/settings/ekphrasisSettingsAdapter.js";
 import {
   parseProfile,
   type PluginProfile,
@@ -902,6 +903,166 @@ test("rejects an incompatible settings adapter before projection", async () => {
     ),
     ProfileError,
   );
+});
+
+/** The Ekphrasis adapter, admitted for the sample plugin of the fixture. */
+class SampleEkphrasisAdapter extends EkphrasisSettingsAdapter {
+  override supports(): boolean {
+    return true;
+  }
+}
+
+/** Apply a profile whose sample plugin projects a configuration of Ekphrasis. */
+async function applyEkphrasisFixture(configuration: string): Promise<{
+  readonly options: { readonly vault: string; readonly profile: PluginProfile };
+  readonly dependencies: {
+    readonly settingsAdapters: Record<string, SettingsAdapter>;
+  };
+  readonly source: string;
+  readonly native: string;
+}> {
+  const fixture = await createFixture({
+    settings: {
+      policy: "losslessly-projected",
+      source: "config/ekphrasis.yml",
+      adapter: "ekphrasis@1",
+    },
+  });
+  await mkdir(join(fixture.vault, "config"));
+  const source = join(fixture.vault, "config", "ekphrasis.yml");
+  await writeFile(source, configuration);
+  const options = { vault: fixture.vault, profile: fixture.profile };
+  const dependencies = {
+    settingsAdapters: { "ekphrasis@1": new SampleEkphrasisAdapter() },
+  };
+  await applyProfile(options, {
+    bundles: new StaticProvider(fixture.bundle),
+    installer: new CopyingInstaller(),
+    ...dependencies,
+  });
+  const native = join(
+    fixture.vault,
+    ".obsidian",
+    "plugins",
+    "sample-plugin",
+    "data.json",
+  );
+  return { options, dependencies, source, native };
+}
+
+const ekphrasisConfiguration = [
+  "_schema: ekphrasis:configuration@1",
+  "schema_registry: specs/schema-registry.yml",
+  "path_rules:",
+  '  - pattern: "records/*.yml"',
+  "    schema: specs/record.schema.json",
+  "commit_delay: 1000",
+  "",
+].join("\n");
+
+/**
+ * The data file that Ekphrasis writes when Obsidian starts: every setting, the omitted ones at
+ * their default, then a setting of the machine and the state of the interface, in its own order.
+ */
+const ekphrasisDataFile = {
+  schemaRegistry: "specs/schema-registry.yml",
+  bindingKey: "_schema",
+  anagrapheConfiguration: "",
+  pathRules: [{ schema: "specs/record.schema.json", pattern: "records/*.yml" }],
+  excludedPaths: [],
+  commitDelay: 1000,
+  pythonInterpreter: "/usr/bin/python3",
+  customCheckerTimeout: 10000,
+  customCheckers: [],
+  primaryViewCommand: [],
+  postCreationCommand: [],
+  graphPresentationOverrides: [],
+  outlinePlaced: true,
+};
+
+test("agrees with the data file that Ekphrasis writes back", async () => {
+  const { options, dependencies, native } = await applyEkphrasisFixture(
+    ekphrasisConfiguration,
+  );
+  await checkProfile(options, dependencies);
+  await writeFile(native, JSON.stringify(ekphrasisDataFile, null, 2));
+  await checkProfile(options, dependencies);
+});
+
+test("reports a projected Ekphrasis setting changed in the data file", async () => {
+  const { options, dependencies, native } = await applyEkphrasisFixture(
+    ekphrasisConfiguration,
+  );
+  await writeFile(
+    native,
+    JSON.stringify({ ...ekphrasisDataFile, schemaRegistry: "other.yml" }),
+  );
+  await assert.rejects(checkProfile(options, dependencies), {
+    name: "DriftError",
+    message: /schemaRegistry/,
+  });
+});
+
+test("reports an omitted Ekphrasis setting held away from its default", async () => {
+  const { options, dependencies, native } = await applyEkphrasisFixture(
+    ekphrasisConfiguration,
+  );
+  await writeFile(
+    native,
+    JSON.stringify({ ...ekphrasisDataFile, customCheckerTimeout: 5000 }),
+  );
+  await assert.rejects(checkProfile(options, dependencies), {
+    name: "DriftError",
+    message: /customCheckerTimeout/,
+  });
+});
+
+test("projects a changed Ekphrasis source and keeps the other keys", async () => {
+  const { options, dependencies, source, native } = await applyEkphrasisFixture(
+    ekphrasisConfiguration,
+  );
+  await writeFile(
+    native,
+    JSON.stringify({ ...ekphrasisDataFile, laterKey: { kept: true } }),
+  );
+  await writeFile(
+    source,
+    ekphrasisConfiguration.replace("commit_delay: 1000", "commit_delay: 2000"),
+  );
+  await assert.rejects(checkProfile(options, dependencies), DriftError);
+  const fixtureBundle = await createBundle(main);
+  await applyProfile(options, {
+    bundles: new StaticProvider(fixtureBundle),
+    installer: new CopyingInstaller(),
+    ...dependencies,
+  });
+  const written = JSON.parse(await readFile(native, "utf8")) as Record<
+    string,
+    unknown
+  >;
+  assert.equal(written["commitDelay"], 2000);
+  assert.equal(written["schemaRegistry"], "specs/schema-registry.yml");
+  assert.equal(written["pythonInterpreter"], "/usr/bin/python3");
+  assert.equal(written["outlinePlaced"], true);
+  assert.deepEqual(written["laterKey"], { kept: true });
+  await checkProfile(options, dependencies);
+});
+
+test("refuses to project Ekphrasis settings over an unreadable data file", async () => {
+  const { options, dependencies, native } = await applyEkphrasisFixture(
+    ekphrasisConfiguration,
+  );
+  await writeFile(native, "[]\n");
+  await assert.rejects(checkProfile(options, dependencies), DriftError);
+  await assert.rejects(
+    applyProfile(options, {
+      bundles: new StaticProvider(await createBundle(main)),
+      installer: new CopyingInstaller(),
+      ...dependencies,
+    }),
+    ProfileError,
+  );
+  assert.equal(await readFile(native, "utf8"), "[]\n");
 });
 
 test("requires project-owned settings and excludes native data", async () => {

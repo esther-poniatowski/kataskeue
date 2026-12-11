@@ -491,9 +491,11 @@ async function reconcileSettings(
       adapters,
       localSettingsSources,
     );
+    const current = join(targetObsidian, "plugins", plugin.id, "data.json");
     await source.adapter.project(source.path, destination, {
       consumerRoot,
       root,
+      ...((await exists(current)) ? { current } : {}),
     });
     await requireFile(destination, `${plugin.id} projected settings`);
     return;
@@ -745,6 +747,7 @@ async function verifySettings(
     return;
   }
   if (plugin.settings.policy === "losslessly-projected") {
+    const context = { consumerRoot, root };
     const { source, projectedDigest } = await cursor.within(
       atSource,
       async () => {
@@ -756,12 +759,15 @@ async function verifySettings(
         );
         return {
           source: selected,
-          projectedDigest: await projectSettingsDigest(
-            selected.adapter,
-            plugin,
-            selected.path,
-            { consumerRoot, root },
-          ),
+          projectedDigest:
+            selected.adapter.drift === undefined
+              ? await projectSettingsDigest(
+                  selected.adapter,
+                  plugin,
+                  selected.path,
+                  context,
+                )
+              : undefined,
         };
       },
     );
@@ -771,11 +777,26 @@ async function verifySettings(
         receipt === undefined ||
         receipt.adapter !== adapterName ||
         receipt.source_mode !== source.mode ||
-        receipt.source_sha256 !== (await sha256(source.path)) ||
-        receipt.native_sha256 !== (await sha256(native)) ||
-        projectedDigest !== receipt.native_sha256
+        receipt.source_sha256 !== (await sha256(source.path))
       ) {
         throw new DriftError(`projected settings drifted for ${plugin.id}`);
+      }
+      if (source.adapter.drift === undefined) {
+        if (
+          receipt.native_sha256 !== (await sha256(native)) ||
+          projectedDigest !== receipt.native_sha256
+        ) {
+          throw new DriftError(`projected settings drifted for ${plugin.id}`);
+        }
+        return;
+      }
+      // The adapter owns some keys of the file, and the plugin rewrites the file with the others,
+      // so the owned keys are compared and the bytes are not.
+      const drifted = await source.adapter.drift(source.path, native, context);
+      if (drifted.length > 0) {
+        throw new DriftError(
+          `projected settings drifted for ${plugin.id}: ${drifted.join(", ")}`,
+        );
       }
     });
     return;
