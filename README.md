@@ -35,6 +35,8 @@ npx --yes npm@12.2.1 exec --yes --allow-git=root \
 
 The command pins npm 12.2.1 for two reasons. npm 10 cannot build a Git package with a `prepare` script during `exec`. npm 12 refuses Git sources by default. The option `--allow-git=root` admits only the named package.
 
+npm 12.2.1 requires Node.js 22.22.2 or a later 22 release, 24.15.0 or a later 24 release, or 26.0.0 or later. This route therefore requires a newer Node.js than the source checkout. On an earlier release, the command exits with status 1 and prints no message.
+
 ## Profile
 
 The [generated schema](schemas/obsidian-plugins.schema.json) defines the record structure. The executable parser additionally requires unique, sorted plugin identifiers. This minimal profile selects one required public release:
