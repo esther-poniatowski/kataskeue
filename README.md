@@ -28,12 +28,14 @@ A consumer can run Kataskeue at an exact commit without a checkout. The command 
 3. run the executable.
 
 ```sh
-npx --yes npm@12.2.1 exec --yes --allow-git=root \
+npx --yes npm@12.2.1 exec --yes --allow-git=root --allow-remote=all \
   --package=github:esther-poniatowski/kataskeue#<commit> \
   -- kataskeue check
 ```
 
 The command pins npm 12.2.1 for two reasons. npm 10 cannot build a Git package with a `prepare` script during `exec`. npm 12 refuses Git sources by default. The option `--allow-git=root` admits only the named package.
+
+npm 12 also refuses, by default, a dependency fetched from a URL. Three dependencies of Kataskeue are release archives on GitHub, so the command passes `--allow-remote=all`. The value `root` does not suffice: `npm exec` installs Kataskeue as a dependency of a temporary project, so the archives that Kataskeue declares are not dependencies of the root. Without the option, the command exits with status 1 and prints no message, and the npm debug log names the error `EALLOWREMOTE`.
 
 npm 12.2.1 requires Node.js 22.22.2 or a later 22 release, 24.15.0 or a later 24 release, or 26.0.0 or later. This route therefore requires a newer Node.js than the source checkout. On an earlier release, the command exits with status 1 and prints no message.
 
