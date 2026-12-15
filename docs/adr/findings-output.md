@@ -26,6 +26,7 @@ The check runs its comparisons in steps. Each step applies one rule to one file 
 | the five rules `override/*` | the plugin folder | empty |
 | `settings/source`, `settings/receipt` | the plugin folder | empty |
 | `plugin/mutable-json` | the declared mutable file | empty |
+| `plugin/mutable-directory` | the declared mutable directory, as a folder | empty |
 | `settings/native`, `settings/projected`, `settings/tracking` | the `data.json` of the plugin | empty |
 
 The table writes each path relative to the vault, whereas the log writes it relative to the root. No result holds a region or a discriminator, since each rule applies once to each resource and locus.
@@ -79,5 +80,5 @@ The second strategy would win if a consumer needed to tolerate one drift while c
 ## Consequences
 
 - A new comparison of the check takes a new step and, when no rule fits it, a new rule in `src/application/checkSteps.ts`. Renaming a rule changes the identity of its results, so it requires a rename map in the gate.
-- The tests of `tests/materializer.test.ts` check the located step for three rules of the receipt, `plugin/files`, `plugin/undeclared-files` and `plugin/mutable-json`. The tests of `tests/sarif-log.test.ts` check the log of each outcome with the function `violations` of `@elenchos/profile`, which implements the findings profile. They also check the content of each result: its rule, its message, its artifact URI, its resource and its locus. The command-line tests check each log that they read with `violations`.
+- The tests of `tests/materializer.test.ts` check the located step for four rules of the receipt, `plugin/files`, `plugin/undeclared-files`, `plugin/mutable-directory` and `plugin/mutable-json`. The tests of `tests/sarif-log.test.ts` check the log of each outcome with the function `violations` of `@elenchos/profile`, which implements the findings profile. They also check the content of each result: its rule, its message, its artifact URI, its resource and its locus. The command-line tests check each log that they read with `violations`.
 - Every drift ends an incomplete run, so the gate reports it twice: through the result, and through `check/incomplete`.

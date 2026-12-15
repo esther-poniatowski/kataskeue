@@ -26,6 +26,8 @@ export const CHECK_RULES = {
   "plugin/undeclared-files": "the plugin folder holds an undeclared file",
   "plugin/mutable-json":
     "a declared mutable file of the plugin is not a regular JSON file",
+  "plugin/mutable-directory":
+    "a declared mutable directory of the plugin holds an entry other than a regular file or a directory",
   "override/active":
     "a local override is installed, but none is declared for the plugin",
   "override/state":

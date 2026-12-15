@@ -118,12 +118,29 @@
                 ],
                 "additionalProperties": false
               },
-              "mutable_json_files": {
+              "mutable_state": {
                 "type": "array",
                 "items": {
-                  "type": "string",
-                  "minLength": 1,
-                  "pattern": "^[a-z0-9][a-z0-9._-]*\\.json$"
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "minLength": 1,
+                      "pattern": "^[a-z0-9][a-z0-9._-]*$"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "directory",
+                        "json-file"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "kind"
+                  ],
+                  "additionalProperties": false
                 }
               },
               "settings": {
@@ -301,12 +318,29 @@
                 ],
                 "additionalProperties": false
               },
-              "mutable_json_files": {
+              "mutable_state": {
                 "type": "array",
                 "items": {
-                  "type": "string",
-                  "minLength": 1,
-                  "pattern": "^[a-z0-9][a-z0-9._-]*\\.json$"
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "minLength": 1,
+                      "pattern": "^[a-z0-9][a-z0-9._-]*$"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "directory",
+                        "json-file"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "kind"
+                  ],
+                  "additionalProperties": false
                 }
               },
               "settings": {

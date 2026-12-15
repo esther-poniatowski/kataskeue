@@ -33,6 +33,7 @@ import { recoverIncompleteTransaction } from "../src/application/transaction.js"
 import { EkphrasisSettingsAdapter } from "../src/infrastructure/settings/ekphrasisSettingsAdapter.js";
 import {
   parseProfile,
+  type MutableStateEntry,
   type PluginProfile,
   type PluginRecord,
 } from "../src/domain/profile.js";
@@ -97,7 +98,7 @@ test("materializes the exact profile and removes launcher residue", async () => 
 
 test("preserves only declared mutable JSON files", async () => {
   const fixture = await createFixture({
-    mutableJsonFiles: ["state.previous.json"],
+    mutableState: [{ path: "state.previous.json", kind: "json-file" }],
   });
   const pluginRoot = join(
     fixture.vault,
@@ -127,7 +128,7 @@ test("preserves only declared mutable JSON files", async () => {
 
 test("rejects a symlink at a declared mutable JSON file path", async () => {
   const fixture = await createFixture({
-    mutableJsonFiles: ["state.previous.json"],
+    mutableState: [{ path: "state.previous.json", kind: "json-file" }],
   });
   const external = join(
     await mkdtemp(join(tmpdir(), "external-state-")),
@@ -143,6 +144,111 @@ test("rejects a symlink at a declared mutable JSON file path", async () => {
       "sample-plugin",
       "state.previous.json",
     ),
+  );
+  await assert.rejects(
+    applyProfile(
+      { vault: fixture.vault, profile: fixture.profile },
+      {
+        bundles: new StaticProvider(fixture.bundle),
+        installer: new CopyingInstaller(),
+      },
+    ),
+    ProfileError,
+  );
+});
+
+test("preserves a declared mutable directory with its whole subtree", async () => {
+  const fixture = await createFixture({
+    mutableState: [{ path: "agent", kind: "directory" }],
+  });
+  const pluginRoot = join(
+    fixture.vault,
+    ".obsidian",
+    "plugins",
+    "sample-plugin",
+  );
+  const agent = join(pluginRoot, "agent");
+  await mkdir(join(agent, "logs"), { recursive: true });
+  await writeFile(join(agent, "sessions.json"), "[]\n");
+  await writeFile(join(agent, "agent-spec.md"), "# Spec\n");
+  await writeFile(join(agent, "logs", "audit.jsonl"), '{"a":1}\n{"b":2}\n');
+  await mkdir(join(pluginRoot, "cache"));
+  const dependencies = {
+    bundles: new StaticProvider(fixture.bundle),
+    installer: new CopyingInstaller(),
+  };
+  await applyProfile(
+    { vault: fixture.vault, profile: fixture.profile },
+    dependencies,
+  );
+  assert.deepEqual(await readdir(pluginRoot), [
+    "agent",
+    "main.js",
+    "manifest.json",
+  ]);
+  assert.equal(
+    await readFile(join(agent, "agent-spec.md"), "utf8"),
+    "# Spec\n",
+  );
+  assert.equal(
+    await readFile(join(agent, "logs", "audit.jsonl"), "utf8"),
+    '{"a":1}\n{"b":2}\n',
+  );
+  await checkProfile({ vault: fixture.vault, profile: fixture.profile });
+
+  // The contents belong to the plugin: a file that is not JSON passes the check.
+  await writeFile(join(agent, "history.json"), "not JSON\n");
+  await checkProfile({ vault: fixture.vault, profile: fixture.profile });
+
+  // A second apply keeps the state written since the first.
+  await applyProfile(
+    { vault: fixture.vault, profile: fixture.profile },
+    dependencies,
+  );
+  assert.equal(
+    await readFile(join(agent, "history.json"), "utf8"),
+    "not JSON\n",
+  );
+});
+
+test("rejects a declared mutable directory that holds a symlink", async () => {
+  const fixture = await createFixture({
+    mutableState: [{ path: "agent", kind: "directory" }],
+  });
+  const agent = join(
+    fixture.vault,
+    ".obsidian",
+    "plugins",
+    "sample-plugin",
+    "agent",
+  );
+  await mkdir(join(agent, "nested"), { recursive: true });
+  const external = join(
+    await mkdtemp(join(tmpdir(), "external-state-")),
+    "state.json",
+  );
+  await writeFile(external, "{}\n");
+  await symlink(external, join(agent, "nested", "state.json"));
+  await assert.rejects(
+    applyProfile(
+      { vault: fixture.vault, profile: fixture.profile },
+      {
+        bundles: new StaticProvider(fixture.bundle),
+        installer: new CopyingInstaller(),
+      },
+    ),
+    ProfileError,
+  );
+});
+
+test("rejects a symlink at a declared mutable directory path", async () => {
+  const fixture = await createFixture({
+    mutableState: [{ path: "agent", kind: "directory" }],
+  });
+  const external = await mkdtemp(join(tmpdir(), "external-state-"));
+  await symlink(
+    external,
+    join(fixture.vault, ".obsidian", "plugins", "sample-plugin", "agent"),
   );
   await assert.rejects(
     applyProfile(
@@ -1405,7 +1511,10 @@ test("rejects symlinked runtime files before replacement", async () => {
 
 test("locates each drift at the step that detected it", async () => {
   const fixture = await createFixture({
-    mutableJsonFiles: ["state.previous.json"],
+    mutableState: [
+      { path: "agent", kind: "directory" },
+      { path: "state.previous.json", kind: "json-file" },
+    ],
   });
   await applyProfile(
     { vault: fixture.vault, profile: fixture.profile },
@@ -1473,6 +1582,21 @@ test("locates each drift at the step that detected it", async () => {
     "",
   ]);
   await rm(join(pluginRoot, "notes.txt"));
+
+  const agentPath = join(pluginRoot, "agent");
+  await mkdir(agentPath);
+  await symlink(join(pluginRoot, "main.js"), join(agentPath, "linked.js"));
+  const directoryDrift = await observe();
+  assert.deepEqual(located(directoryDrift), [
+    "plugin/mutable-directory",
+    agentPath,
+    "",
+  ]);
+  assert.equal(
+    directoryDrift.kind === "drift" && directoryDrift.step.folder,
+    true,
+  );
+  await rm(agentPath, { recursive: true });
 
   const statePath = join(pluginRoot, "state.previous.json");
   await writeFile(statePath, "not JSON\n");
@@ -1546,7 +1670,7 @@ interface FixtureOptions {
   readonly mainDigest?: string;
   readonly bundle?: PluginRecord["bundle"];
   readonly settings?: PluginRecord["settings"];
-  readonly mutableJsonFiles?: readonly string[];
+  readonly mutableState?: readonly MutableStateEntry[];
   /** Identifier of the plugin; `sample-plugin` by default. */
   readonly id?: string;
 }
@@ -1583,9 +1707,9 @@ async function createFixture(options: FixtureOptions = {}): Promise<{
           "manifest.json": digest(manifestOf(id)),
           "main.js": options.mainDigest ?? digest(main),
         },
-        ...(options.mutableJsonFiles === undefined
+        ...(options.mutableState === undefined
           ? {}
-          : { mutable_json_files: options.mutableJsonFiles }),
+          : { mutable_state: options.mutableState }),
         settings: options.settings ?? { policy: "native-portable" },
       },
     ],

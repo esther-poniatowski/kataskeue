@@ -23,32 +23,60 @@ export const relativePathSchema = z
   .string()
   .min(1)
   .regex(/^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))(?!.*\\).+$/);
-const mutableJsonFileNameSchema = z
-  .string()
-  .min(1)
-  .regex(/^[a-z0-9][a-z0-9._-]*\.json$/);
-const mutableJsonFilesSchema = z
-  .array(mutableJsonFileNameSchema)
-  .superRefine((files, context) => {
-    if (new Set(files).size !== files.length) {
+/**
+ * The kinds of entry that a plugin writes into its own folder at run time. The kind selects how
+ * `apply` keeps the entry and how `check` verifies it: a JSON file must parse, and a directory
+ * must hold only regular files and directories, whose contents belong to the plugin.
+ */
+export const mutableStateKinds = ["directory", "json-file"] as const;
+export type MutableStateKind = (typeof mutableStateKinds)[number];
+
+const mutableStateEntrySchema = z
+  .object({
+    // One name directly inside the plugin folder; a directory entry covers its whole subtree.
+    path: z
+      .string()
+      .min(1)
+      .regex(/^[a-z0-9][a-z0-9._-]*$/),
+    kind: z.enum(mutableStateKinds),
+  })
+  .strict()
+  .superRefine((entry, context) => {
+    if (entry.kind === "json-file" && !entry.path.endsWith(".json")) {
       context.addIssue({
         code: "custom",
-        message: "mutable JSON file names must be unique",
+        message: "the path of a json-file entry must end in .json",
+        path: ["path"],
       });
     }
-    const sorted = [...files].sort((left, right) => left.localeCompare(right));
-    if (files.some((file, index) => file !== sorted[index])) {
+  });
+export type MutableStateEntry = Readonly<
+  z.infer<typeof mutableStateEntrySchema>
+>;
+
+const mutableStateSchema = z
+  .array(mutableStateEntrySchema)
+  .superRefine((entries, context) => {
+    const paths = entries.map((entry) => entry.path);
+    if (new Set(paths).size !== paths.length) {
       context.addIssue({
         code: "custom",
-        message: "mutable JSON file names must follow identifier order",
+        message: "mutable state paths must be unique",
       });
     }
-    for (const [index, file] of files.entries()) {
-      if (reservedPluginFileNames.has(file)) {
+    const sorted = [...paths].sort((left, right) => left.localeCompare(right));
+    if (paths.some((path, index) => path !== sorted[index])) {
+      context.addIssue({
+        code: "custom",
+        message: "mutable state paths must follow identifier order",
+      });
+    }
+    for (const [index, path] of paths.entries()) {
+      if (reservedPluginFileNames.has(path)) {
         context.addIssue({
           code: "custom",
-          message: `${file} is governed by another profile field`,
-          path: [index],
+          message: `${path} is governed by another profile field`,
+          path: [index, "path"],
         });
       }
     }
@@ -109,7 +137,7 @@ const pluginFields = {
   repository: z.url().regex(/^https:\/\/[^/]/, "must use HTTPS"),
   bundle: bundleSchema,
   files: runtimeFilesSchema,
-  mutable_json_files: mutableJsonFilesSchema,
+  mutable_state: mutableStateSchema,
   settings: settingsSchema,
 };
 const requiredPluginSchema = z

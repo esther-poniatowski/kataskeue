@@ -19,7 +19,7 @@ The apply operation proceeds through one ordered route:
 2. acquire the vault lock and recover an interrupted change;
 3. obtain every selected bundle and verify its declared files;
 4. install prepared local bundles into a staging vault;
-5. reconcile enabled identifiers, plugin directories, release files, declared mutable JSON files and governed settings;
+5. reconcile enabled identifiers, plugin directories, release files, declared mutable state and governed settings;
 6. verify the staged state;
 7. record the preceding state on disk and replace the managed native state;
 8. verify the resulting state, retain its receipt, and delete the recovery record;
@@ -51,7 +51,7 @@ The check route uses the same authority boundary:
 
 Each comparison of the check runs as a step. A step applies one rule to one file or folder of the vault. An injected cursor records the step in progress. Therefore, the command line locates the first drift, and the error classes stay unchanged. The [findings output](adr/findings-output.md) fixes the rules and the location of each.
 
-Release files and mutable plugin state remain separate. Release files have canonical digests. A declared mutable JSON file may change after installation, but it must remain valid JSON at its exact lowercase root-level path. Undeclared files, directories, symbolic links and other mutable file types fail verification.
+Release files and mutable plugin state remain separate. Release files have canonical digests. A declared entry of mutable state may change after `apply` installs the plugin. Its kind fixes its rule in `check`: a JSON file must remain valid JSON, and a folder must hold only regular files and folders. `check` reports every undeclared entry and every symbolic link. The [mutable plugin state](adr/mutable-plugin-state.md) record fixes these rules.
 
 ## File formats
 

@@ -125,7 +125,7 @@ test("rejects identifiers and settings paths that can escape their roots", () =>
   }
 });
 
-test("accepts only sorted, unique, unreserved mutable JSON file names", () => {
+test("accepts only sorted, unique, unreserved, typed mutable state entries", () => {
   const base = {
     id: "sample-plugin",
     repository: "https://github.com/example/sample-plugin",
@@ -135,27 +135,37 @@ test("accepts only sorted, unique, unreserved mutable JSON file names", () => {
     files: { "manifest.json": digest, "main.js": digest },
     settings: { policy: "machine-local" },
   };
-  for (const mutable_json_files of [
-    ["second.json", "first.json"],
-    ["state.json", "state.json"],
-    ["data.json"],
-    ["nested/state.json"],
-    ["payload.js"],
-    ["State.json"],
+  const json = (path: string) => ({ path, kind: "json-file" });
+  const directory = (path: string) => ({ path, kind: "directory" });
+  const valid = [directory("agent"), json("state.previous.json")];
+  const profileOf = (mutable_state: unknown) => ({
+    _schema: "kataskeue:obsidian-plugins@1",
+    runtime: {
+      minimum_obsidian: "1.0.0",
+      checked_obsidian: "1.14.5",
+      checked_installer: "1.14.5",
+    },
+    plugins: [{ ...base, mutable_state }],
+  });
+  assert.deepEqual(
+    parseProfile(profileOf(valid)).plugins[0]?.mutable_state,
+    valid,
+  );
+  for (const mutable_state of [
+    [json("second.json"), json("first.json")],
+    [json("state.json"), json("state.json")],
+    [json("state.json"), directory("state.json")],
+    [json("data.json")],
+    [directory("main.js")],
+    [json("nested/state.json")],
+    [directory("agent/logs")],
+    [json("payload.js")],
+    [json("State.json")],
+    [{ path: "agent", kind: "symlink" }],
+    [{ path: "agent" }],
+    ["state.json"],
   ]) {
-    assert.throws(
-      () =>
-        parseProfile({
-          _schema: "kataskeue:obsidian-plugins@1",
-          runtime: {
-            minimum_obsidian: "1.0.0",
-            checked_obsidian: "1.14.5",
-            checked_installer: "1.14.5",
-          },
-          plugins: [{ ...base, mutable_json_files }],
-        }),
-      ProfileError,
-    );
+    assert.throws(() => parseProfile(profileOf(mutable_state)), ProfileError);
   }
 });
 

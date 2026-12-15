@@ -89,7 +89,22 @@ The last column states whether the Git repository of the consumer must track the
 
 A `project-owned` or `losslessly-projected` record names its source through `settings.source`, a path relative to the root. The command reads that file and searches no other place. A record without `settings.source`, or a source that is missing or cannot be read, stops the command with an error that names the plugin and the field.
 
-A plugin may also declare root-level `mutable_json_files`. A declared file may be absent. When present, its path must have a lowercase JSON filename, and its content must remain valid JSON. Names must be unique, sorted and distinct from the bundle files, the settings file and the development marker. Other mutable file types and directories are unsupported, and undeclared entries fail reconciliation.
+A plugin entry may also list under `mutable_state` the run-time state of the plugin inside its own folder. Each item names one lowercase `path` directly inside the plugin folder and a `kind`:
+
+| Kind        | `apply` keeps                       | `check` requires                                                                              |
+| ----------- | ----------------------------------- | --------------------------------------------------------------------------------------------- |
+| `json-file` | the file, whose name ends in `.json` | a regular file with valid JSON content                                                        |
+| `directory` | the folder with its whole subtree   | a real folder holding only regular files and folders, at any depth; the contents are not read |
+
+```yaml
+mutable_state:
+  - path: agent
+    kind: directory
+  - path: data.previous.json
+    kind: json-file
+```
+
+A declared item may be absent. Paths must be unique, sorted and distinct from the bundle files, the settings file and the development marker. A symbolic link at or inside a declared path stops the command. Every undeclared entry of the plugin folder counts as drift: `apply` deletes it, and `check` reports it. The [mutable plugin state](docs/adr/mutable-plugin-state.md) record gives the reasons.
 
 The command-line interface supplies three settings adapters:
 

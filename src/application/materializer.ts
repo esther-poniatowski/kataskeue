@@ -483,7 +483,7 @@ async function reconcileStage(
       throw new DriftError(`launcher did not install ${plugin.record.id}`);
     }
     await rm(join(pluginRoot, ".hotreload"), { force: true });
-    await preserveMutableJsonFiles(
+    await preserveMutableState(
       plugin.record,
       join(targetObsidian, "plugins", plugin.record.id),
       pluginRoot,
@@ -776,11 +776,18 @@ async function verifyNativeState(
         );
       }
     });
-    for (const file of plugin.mutable_json_files ?? []) {
-      const path = join(pluginRoot, file);
-      await cursor.within(fileStep("plugin/mutable-json", path), () =>
-        readMutableJsonFile(path, `${plugin.id}/${file}`),
-      );
+    for (const entry of plugin.mutable_state ?? []) {
+      const path = join(pluginRoot, entry.path);
+      const label = `${plugin.id}/${entry.path}`;
+      if (entry.kind === "json-file") {
+        await cursor.within(fileStep("plugin/mutable-json", path), () =>
+          readMutableJsonFile(path, label),
+        );
+      } else {
+        await cursor.within(folderStep("plugin/mutable-directory", path), () =>
+          listMutableDirectory(path, label),
+        );
+      }
     }
     await verifySettings(
       plugin,
@@ -1157,8 +1164,8 @@ async function digestRegularFile(path: string, label: string): Promise<string> {
 
 function allowedPluginFiles(plugin: PluginRecord): ReadonlySet<string> {
   const allowed = new Set<string>(Object.keys(plugin.files));
-  for (const file of plugin.mutable_json_files ?? []) {
-    allowed.add(file);
+  for (const entry of plugin.mutable_state ?? []) {
+    allowed.add(entry.path);
   }
   if (plugin.settings.policy !== "project-owned") {
     allowed.add("data.json");
@@ -1166,25 +1173,125 @@ function allowedPluginFiles(plugin: PluginRecord): ReadonlySet<string> {
   return allowed;
 }
 
-async function preserveMutableJsonFiles(
+/**
+ * Copy each declared mutable entry of the installed plugin folder `currentPlugin` into the staged
+ * folder `stagedPlugin`, so that the swap of the plugin folders keeps the state of the plugin.
+ */
+async function preserveMutableState(
   plugin: PluginRecord,
   currentPlugin: string,
   stagedPlugin: string,
 ): Promise<void> {
-  for (const file of plugin.mutable_json_files ?? []) {
-    const source = join(currentPlugin, file);
-    const destination = join(stagedPlugin, file);
-    await rm(destination, { force: true });
-    const contents = await readMutableJsonFile(source, `${plugin.id}/${file}`);
-    if (contents === undefined) continue;
-    await writeFile(destination, contents, { mode: 0o600 });
+  for (const entry of plugin.mutable_state ?? []) {
+    const source = join(currentPlugin, entry.path);
+    const destination = join(stagedPlugin, entry.path);
+    const label = `${plugin.id}/${entry.path}`;
+    await rm(destination, { recursive: true, force: true });
+    if (entry.kind === "json-file") {
+      const contents = await readMutableJsonFile(source, label);
+      if (contents === undefined) continue;
+      await writeFile(destination, contents, { mode: 0o600 });
+      continue;
+    }
+    const tree = await listMutableDirectory(source, label);
+    if (tree === undefined) continue;
+    await mkdir(destination, { mode: 0o700 });
+    for (const directory of tree.directories) {
+      await mkdir(join(destination, directory), { mode: 0o700 });
+    }
+    for (const file of tree.files) {
+      const contents = await readRegularFile(
+        join(source, file),
+        `${label}/${file} must be a regular file`,
+      );
+      // A file that the plugin removed since the listing holds no state to keep.
+      if (contents === undefined) continue;
+      await writeFile(join(destination, file), contents, { mode: 0o600 });
+    }
   }
+}
+
+/** The subtree of a mutable directory, as paths relative to it, each parent before its children. */
+interface MutableDirectoryTree {
+  readonly directories: readonly string[];
+  readonly files: readonly string[];
+}
+
+/**
+ * List the mutable directory `root`, or return `undefined` when it is absent.
+ *
+ * The contents belong to the plugin and are not read. A symbolic link or any other entry that is
+ * neither a regular file nor a directory stops the command, since copying it could read or write
+ * outside the plugin folder.
+ */
+async function listMutableDirectory(
+  root: string,
+  label: string,
+): Promise<MutableDirectoryTree | undefined> {
+  let rootState;
+  try {
+    rootState = await lstat(root);
+  } catch (error) {
+    if (isMissing(error)) return undefined;
+    throw error;
+  }
+  if (!rootState.isDirectory()) {
+    throw new ProfileError(`${label} must be a directory`);
+  }
+  const directories: string[] = [];
+  const files: string[] = [];
+  const pending: string[] = [""];
+  for (
+    let current = pending.shift();
+    current !== undefined;
+    current = pending.shift()
+  ) {
+    const names = (await readdir(join(root, current))).sort();
+    for (const name of names) {
+      const path = current === "" ? name : join(current, name);
+      const state = await lstat(join(root, path));
+      if (state.isDirectory()) {
+        directories.push(path);
+        pending.push(path);
+      } else if (state.isFile()) {
+        files.push(path);
+      } else {
+        throw new ProfileError(
+          `${label}/${path} must be a regular file or a directory`,
+        );
+      }
+    }
+  }
+  return { directories, files };
 }
 
 async function readMutableJsonFile(
   path: string,
   label: string,
 ): Promise<string | undefined> {
+  const contents = await readRegularFile(
+    path,
+    `${label} must be a regular JSON file`,
+  );
+  if (contents === undefined) return undefined;
+  const text = contents.toString("utf8");
+  try {
+    JSON.parse(text);
+  } catch {
+    throw new ProfileError(`${label} must contain valid JSON`);
+  }
+  return text;
+}
+
+/**
+ * Read the regular file `path` without following a symbolic link, or return `undefined` when it
+ * is absent. The descriptor must denote the file that `lstat` saw, so that a swap between the two
+ * calls cannot redirect the read; otherwise the command stops with `requirement`.
+ */
+async function readRegularFile(
+  path: string,
+  requirement: string,
+): Promise<Buffer | undefined> {
   let pathState;
   try {
     pathState = await lstat(path);
@@ -1193,7 +1300,7 @@ async function readMutableJsonFile(
     throw error;
   }
   if (!pathState.isFile()) {
-    throw new ProfileError(`${label} must be a regular JSON file`);
+    throw new ProfileError(requirement);
   }
   let handle;
   try {
@@ -1209,15 +1316,9 @@ async function readMutableJsonFile(
       pathState.dev !== handleState.dev ||
       pathState.ino !== handleState.ino
     ) {
-      throw new ProfileError(`${label} must be a regular JSON file`);
+      throw new ProfileError(requirement);
     }
-    const contents = await handle.readFile("utf8");
-    try {
-      JSON.parse(contents);
-    } catch {
-      throw new ProfileError(`${label} must contain valid JSON`);
-    }
-    return contents;
+    return await handle.readFile();
   } finally {
     await handle.close();
   }
