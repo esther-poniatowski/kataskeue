@@ -11,6 +11,9 @@ export function createSettingsAdapters(): Readonly<
     "ekphrasis@1": new EkphrasisSettingsAdapter(),
     "full-calendar-remastered@0.13.7":
       new FullCalendarRemasteredSettingsAdapter(),
+    "full-calendar-remastered@0.13.8":
+      new FullCalendarRemasteredSettingsAdapter("0.13.8"),
     "sieve@1.0.2": new SieveSettingsAdapter(),
+    "sieve@1.0.5": new SieveSettingsAdapter("1.0.5"),
   };
 }

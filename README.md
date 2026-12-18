@@ -106,13 +106,15 @@ mutable_state:
 
 A declared item may be absent. Paths must be unique, sorted and distinct from the bundle files, the settings file and the development marker. A symbolic link at or inside a declared path stops the command. Every undeclared entry of the plugin folder counts as drift: `apply` deletes it, and `check` reports it. The [mutable plugin state](docs/adr/mutable-plugin-state.md) record gives the reasons.
 
-The command-line interface supplies three settings adapters:
+The command-line interface supplies these settings adapters:
 
 | Adapter                           | Source            | Source contract                                                     |
 | --------------------------------- | ----------------- | ------------------------------------------------------------------- |
 | `ekphrasis@1`                     | `settings.source` | `ekphrasis:configuration@1`, checked and projected by Ekphrasis     |
 | `full-calendar-remastered@0.13.7` | `settings.source` | Tasks calendar, Tasks integration and portable interface choices    |
+| `full-calendar-remastered@0.13.8` | `settings.source` | Tasks calendar, Tasks integration and portable interface choices    |
 | `sieve@1.0.2`                     | `settings.source` | project inventory structure and selected stable project identifiers |
+| `sieve@1.0.5`                     | `settings.source` | project inventory structure and selected stable project identifiers |
 
 The [settings-adapter guide](docs/settings-adapters.md) defines the required keys and admitted values of the sources of Full Calendar and Sieve, and names the owner that defines the configuration of Ekphrasis.
 

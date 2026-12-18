@@ -43,13 +43,15 @@ const sourceSchema = z
   })
   .strict();
 
-/** Projects the portable Tasks workflow onto the complete 0.13.7 native settings. */
+/** Projects the portable Tasks workflow onto the native settings of one release. */
 export class FullCalendarRemasteredSettingsAdapter implements SettingsAdapter {
+  constructor(private readonly release: "0.13.7" | "0.13.8" = "0.13.7") {}
+
   supports(plugin: PluginRecord): boolean {
     return (
       plugin.id === "full-calendar-remastered" &&
       plugin.bundle.kind === "release" &&
-      plugin.bundle.tag === "0.13.7"
+      plugin.bundle.tag === this.release
     );
   }
 
@@ -73,6 +75,19 @@ export class FullCalendarRemasteredSettingsAdapter implements SettingsAdapter {
     }
     const input = parsed.data;
     const timeZone = validateTimeZone(input.interface.display_timezone);
+    // Keep the new managed mode out of the existing credential-free Tasks workflow.
+    const agentOptions =
+      this.release === "0.13.8"
+        ? {
+            mode: "byok",
+            specUrl:
+              "https://fcr-cdn.plugin-fcr.workers.dev/assets/agent/agent-spec.md",
+          }
+        : {
+            temperature: 0.2,
+            specUrl:
+              "https://raw.githubusercontent.com/obsidian-full-calendar-remastered/plugin-full-calendar/main/docs/architecture/api/agent-spec.md",
+          };
     const settings = {
       sidebarConfig: {
         enabled: true,
@@ -175,7 +190,7 @@ export class FullCalendarRemasteredSettingsAdapter implements SettingsAdapter {
       milestoneNotifierDuration: 8000,
       enableDefaultReminder: true,
       defaultReminderMinutes: 10,
-      currentVersion: "0.13.7",
+      currentVersion: this.release,
       linkedNotesDirectory: "",
       linkedNoteLinkStrategy: "deadline",
       taskBacklogLastProviderId: "",
@@ -202,9 +217,7 @@ export class FullCalendarRemasteredSettingsAdapter implements SettingsAdapter {
         endpointUrl: "https://api.openai.com/v1",
         model: "gpt-4o-mini",
         apiKey: "",
-        temperature: 0.2,
-        specUrl:
-          "https://raw.githubusercontent.com/obsidian-full-calendar-remastered/plugin-full-calendar/main/docs/architecture/api/agent-spec.md",
+        ...agentOptions,
         maxRetries: 3,
         timeoutMs: 60000,
       },

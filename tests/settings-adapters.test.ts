@@ -13,6 +13,7 @@ import {
 import { ProfileError } from "../src/errors.js";
 import { EkphrasisSettingsAdapter } from "../src/infrastructure/settings/ekphrasisSettingsAdapter.js";
 import { FullCalendarRemasteredSettingsAdapter } from "../src/infrastructure/settings/fullCalendarRemasteredSettingsAdapter.js";
+import { createSettingsAdapters } from "../src/infrastructure/settings/settingsAdapters.js";
 import { SieveSettingsAdapter } from "../src/infrastructure/settings/sieveSettingsAdapter.js";
 
 /** Write a configuration of Ekphrasis below `root`, declaring the format that the package names. */
@@ -200,6 +201,29 @@ test("projects the Full Calendar Tasks workflow without credentials", async () =
     (output.agent as { enabled: boolean; apiKey: string }).apiKey,
     "",
   );
+
+  const updatedAdapter =
+    createSettingsAdapters()["full-calendar-remastered@0.13.8"];
+  assert.ok(updatedAdapter);
+  await updatedAdapter.project(source, destination, {
+    consumerRoot: root,
+    root,
+  });
+  assert.deepEqual(JSON.parse(await readFile(destination, "utf8")), {
+    ...output,
+    currentVersion: "0.13.8",
+    agent: {
+      enabled: false,
+      endpointUrl: "https://api.openai.com/v1",
+      model: "gpt-4o-mini",
+      apiKey: "",
+      mode: "byok",
+      specUrl:
+        "https://fcr-cdn.plugin-fcr.workers.dev/assets/agent/agent-spec.md",
+      maxRetries: 3,
+      timeoutMs: 60000,
+    },
+  });
 });
 
 test("rejects a settings adapter assigned to an incompatible plugin bundle", () => {
@@ -230,6 +254,23 @@ test("rejects a settings adapter assigned to an incompatible plugin bundle", () 
     }),
     false,
   );
+  const updatedAdapter =
+    createSettingsAdapters()["full-calendar-remastered@0.13.8"];
+  assert.ok(updatedAdapter);
+  for (const [tag, supported] of [
+    ["0.13.7", false],
+    ["0.13.8", true],
+    ["0.13.9", false],
+  ] as const) {
+    assert.equal(
+      updatedAdapter.supports({
+        ...base,
+        id: "full-calendar-remastered",
+        bundle: { kind: "release", tag },
+      }),
+      supported,
+    );
+  }
 });
 
 test("rejects an invalid Full Calendar display time zone", async () => {
@@ -285,15 +326,17 @@ test("projects exact Sieve rules for unselected project directories", async () =
     ].join("\n"),
   );
 
-  await new SieveSettingsAdapter().project(source, destination, {
-    consumerRoot: root,
-    root,
-  });
-  assert.deepEqual(JSON.parse(await readFile(destination, "utf8")), {
-    schemaVersion: 1,
-    rules: "/units/unselected-directory\n",
-    displayName: "",
-  });
+  const adapters = createSettingsAdapters();
+  for (const key of ["sieve@1.0.2", "sieve@1.0.5"]) {
+    const adapter = adapters[key];
+    assert.ok(adapter, key);
+    await adapter.project(source, destination, { consumerRoot: root, root });
+    assert.deepEqual(JSON.parse(await readFile(destination, "utf8")), {
+      schemaVersion: 1,
+      rules: "/units/unselected-directory\n",
+      displayName: "",
+    });
+  }
 });
 
 test("projects empty Sieve rules when every project is selected", async () => {
@@ -464,6 +507,21 @@ test("supports only the declared Sieve release", () => {
     }),
     false,
   );
+  const updatedAdapter = createSettingsAdapters()["sieve@1.0.5"];
+  assert.ok(updatedAdapter);
+  for (const [tag, supported] of [
+    ["1.0.2", false],
+    ["1.0.5", true],
+    ["1.0.6", false],
+  ] as const) {
+    assert.equal(
+      updatedAdapter.supports({
+        ...base,
+        bundle: { kind: "release", tag },
+      }),
+      supported,
+    );
+  }
 });
 
 async function writeProject(

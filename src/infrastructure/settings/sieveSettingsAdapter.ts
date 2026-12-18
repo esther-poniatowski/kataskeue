@@ -64,13 +64,15 @@ interface ProjectEntry {
   readonly directory: string;
 }
 
-/** Projects stable project selections onto the complete Sieve 1.0.2 settings. */
+/** Projects stable project selections onto the native settings of one Sieve release. */
 export class SieveSettingsAdapter implements SettingsAdapter {
+  constructor(private readonly release: "1.0.2" | "1.0.5" = "1.0.2") {}
+
   supports(plugin: PluginRecord): boolean {
     return (
       plugin.id === "sieve" &&
       plugin.bundle.kind === "release" &&
-      plugin.bundle.tag === "1.0.2"
+      plugin.bundle.tag === this.release
     );
   }
 

@@ -62,7 +62,7 @@ Each versioned file declares its format in the key `_schema`, as its first key:
 | canonical record `obsidian-plugins.yml` | the researcher | `kataskeue:obsidian-plugins@1`  |
 | installation receipt                    | `apply`        | `kataskeue:receipt@2`           |
 | transaction journal                     | `apply`        | `kataskeue:transaction@1`       |
-| source of the `sieve@1.0.2` adapter     | the researcher | `sieve:configuration@1`         |
+| source of the Sieve adapters            | the researcher | `sieve:configuration@1`         |
 | source of the Full Calendar adapter     | the researcher | `full-calendar:configuration@1` |
 
 The configuration file `ekphrasis.yml` of Ekphrasis is absent from the table: Ekphrasis owns its format, `_schema` included, and the [Ekphrasis adapter](settings-adapters.md#ekphrasis) has the package of Ekphrasis check it. A file that the package rejects stops a command with status 2, as an unusable input.

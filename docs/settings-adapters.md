@@ -20,7 +20,7 @@ The adapter owns the keys of the native file that the package projects onto, and
 
 ## Full Calendar Remastered
 
-The adapter identifier `full-calendar-remastered@0.13.7` accepts the source below:
+The adapters `full-calendar-remastered@0.13.7` and `full-calendar-remastered@0.13.8` accept the source below:
 
 ```yaml
 _schema: full-calendar:configuration@1
@@ -44,11 +44,11 @@ tasks:
 
 The calendar identifier and name are nonempty strings. Its colour is a number sign followed by six hexadecimal digits. Each date target is one of `scheduledDate`, `startDate` and `dueDate`. The task display format is `standard` or `dayPlanner`. The first day is an integer from zero for Sunday through six for Saturday. The display time zone is an Internet Assigned Numbers Authority time-zone identifier.
 
-The adapter writes the complete settings file for plugin release 0.13.7. External accounts, access tokens, the local server, ActivityWatch and the agent remain disabled. The output contains no credential.
+Each adapter writes the complete settings file for its release. The Tasks workflow runs with external accounts, access tokens, the local server, ActivityWatch and the agent disabled. The 0.13.8 adapter selects BYOK mode with an empty API key.
 
 ## Sieve
 
-The adapter identifier `sieve@1.0.2` accepts this source shape:
+The adapters `sieve@1.0.2` and `sieve@1.0.5` accept this source shape:
 
 ```yaml
 _schema: sieve:configuration@1
